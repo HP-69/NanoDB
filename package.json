@@ -1,0 +1,23 @@
+{
+  "name": "nanodb",
+  "version": "1.0.0",
+  "description": "A small SQLite-style relational database in TypeScript with zero runtime dependencies",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.2.0"
+  },
+  "bin": {
+    "nanodb": "dist/src/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run --silent build && node dist/src/index.js",
+    "test": "npm run --silent build && node --test \"dist/test/*.test.js\"",
+    "bench": "npm run --silent build && node dist/bench/bench.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}
