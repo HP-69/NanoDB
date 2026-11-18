@@ -3,6 +3,9 @@ import { PAGE_SIZE, Wal, readFully, writeFully, type PageImage } from '../txn/wa
 
 export { PAGE_SIZE };
 export const MAGIC = 'MINIDB01';
+/** A commit that leaves more PAGE records than this in the log triggers a checkpoint. */
+export const CHECKPOINT_THRESHOLD = 1000;
+
 const PAGE_SIZE_OFFSET = 8;
 const PAGE_COUNT_OFFSET = 12;
 const CATALOG_ROOT_OFFSET = 16;
@@ -200,6 +203,15 @@ export class Pager {
     if (changed.length > 0) this.wal.append(changed);
     this.transaction = null;
     for (const { pageNo } of changed) this.unflushed.add(pageNo);
+
+    if (this.wal.pageRecords > CHECKPOINT_THRESHOLD) {
+      try {
+        this.checkpoint();
+      } catch {
+        // The commit is already durable in the log, so it succeeded. The next
+        // commit retries the checkpoint, and close() reports a lasting failure.
+      }
+    }
   }
 
   rollback(): void {
