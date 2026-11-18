@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import zlib from 'node:zlib';
 
 export const PAGE_SIZE = 4096;
@@ -20,6 +21,26 @@ export interface WalTransaction {
   pages: PageImage[];
   /** Offset of the first byte after this transaction's COMMIT record. */
   end: number;
+}
+
+/** `fs.writeSync` may write fewer bytes than asked; keep going until all are written. */
+export function writeFully(fd: number, data: Buffer, position: number): void {
+  let done = 0;
+  while (done < data.length) {
+    done += fs.writeSync(fd, data, done, data.length - done, position + done);
+  }
+}
+
+/** Reads up to `length` bytes; the result is shorter only if the file ends first. */
+export function readFully(fd: number, length: number, position: number): Buffer {
+  const data = Buffer.alloc(length);
+  let done = 0;
+  while (done < length) {
+    const n = fs.readSync(fd, data, done, length - done, position + done);
+    if (n === 0) break;
+    done += n;
+  }
+  return data.subarray(0, done);
 }
 
 export function encodeTransaction(txid: bigint, pages: PageImage[]): Buffer {
@@ -70,5 +91,68 @@ export function parseWal(log: Buffer): WalTransaction[] {
     if (txn === null) return transactions;
     transactions.push(txn);
     pos = txn.end;
+  }
+}
+
+export class Wal {
+  private readonly fd: number;
+  private size: number;
+  private nextTxid = 1n;
+  private broken = false;
+  /** PAGE records currently in the log; the pager checkpoints when this grows too large. */
+  pageRecords = 0;
+
+  constructor(path: string) {
+    this.fd = fs.openSync(path, fs.constants.O_RDWR | fs.constants.O_CREAT, 0o666);
+    this.size = fs.fstatSync(this.fd).size;
+  }
+
+  get byteLength(): number {
+    return this.size;
+  }
+
+  recover(): WalTransaction[] {
+    const transactions = parseWal(readFully(this.fd, this.size, 0));
+    for (const txn of transactions) {
+      this.pageRecords += txn.pages.length;
+      this.nextTxid = txn.txid + 1n;
+    }
+    return transactions;
+  }
+
+  /** Appends one complete transaction. When this returns, it is durable. */
+  append(pages: PageImage[]): void {
+    if (this.broken) {
+      throw new Error('the write-ahead log is damaged after an earlier write failure; reopen the database');
+    }
+    const record = encodeTransaction(this.nextTxid, pages);
+    try {
+      writeFully(this.fd, record, this.size);
+      fs.fsyncSync(this.fd);
+    } catch (error) {
+      // Recovery stops at the first torn transaction, so a torn one left here
+      // would hide every later commit. Cut it off, or refuse to write any more.
+      try {
+        fs.ftruncateSync(this.fd, this.size);
+        fs.fsyncSync(this.fd);
+      } catch {
+        this.broken = true;
+      }
+      throw error;
+    }
+    this.size += record.length;
+    this.pageRecords += pages.length;
+    this.nextTxid++;
+  }
+
+  truncate(): void {
+    fs.ftruncateSync(this.fd, 0);
+    this.size = 0;
+    this.pageRecords = 0;
+    fs.fsyncSync(this.fd);
+  }
+
+  close(): void {
+    fs.closeSync(this.fd);
   }
 }
