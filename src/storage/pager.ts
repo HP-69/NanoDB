@@ -65,6 +65,7 @@ export class Pager {
   /** Committed pages that are in the log but not yet in the database file. */
   private readonly unflushed = new Set<number>();
   private transaction: UndoFrame | null = null;
+  private statement: UndoFrame | null = null;
 
   constructor(path: string) {
     const walPath = `${path}-wal`;
@@ -152,8 +153,11 @@ export class Pager {
   writable(pageNo: number): Buffer {
     if (this.transaction === null) throw new Error('internal error: page modified outside a transaction');
     const page = this.readable(pageNo);
-    const { firstNewPage, beforeImages } = this.transaction;
-    if (pageNo < firstNewPage && !beforeImages.has(pageNo)) beforeImages.set(pageNo, Buffer.from(page));
+    for (const frame of [this.transaction, this.statement]) {
+      if (frame !== null && pageNo < frame.firstNewPage && !frame.beforeImages.has(pageNo)) {
+        frame.beforeImages.set(pageNo, Buffer.from(page));
+      }
+    }
     return page;
   }
 
@@ -202,6 +206,7 @@ export class Pager {
 
     if (changed.length > 0) this.wal.append(changed);
     this.transaction = null;
+    this.statement = null;
     for (const { pageNo } of changed) this.unflushed.add(pageNo);
 
     if (this.wal.pageRecords > CHECKPOINT_THRESHOLD) {
@@ -218,6 +223,22 @@ export class Pager {
     if (this.transaction === null) throw new Error('no transaction is active');
     this.undo(this.transaction);
     this.transaction = null;
+    this.statement = null;
+  }
+
+  /** Marks the start of a statement, so it alone can be undone inside a transaction. */
+  beginStatement(): void {
+    this.statement = this.newFrame();
+  }
+
+  endStatement(): void {
+    this.statement = null;
+  }
+
+  rollbackStatement(): void {
+    if (this.statement === null) throw new Error('internal error: no statement is active');
+    this.undo(this.statement);
+    this.statement = null;
   }
 
   // ---- Checkpoint ----
