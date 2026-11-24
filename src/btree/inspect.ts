@@ -1,6 +1,30 @@
 import type { BTree } from './btree.ts';
 import * as node from './node.ts';
 
+/** Describes the tree with one line per page, indented by depth. */
+export function dumpTree(tree: BTree, formatKey: (key: bigint) => string): string[] {
+  const lines: string[] = [];
+  const visit = (pageNo: number, depth: number): void => {
+    const page = tree.pager.readable(pageNo);
+    const count = node.cellCount(page);
+    const indent = '  '.repeat(depth);
+    if (node.nodeType(page) === node.LEAF) {
+      const first = count > 0 ? formatKey(node.leafKey(page, 0, tree.cellSize)) : '';
+      const last = count > 0 ? formatKey(node.leafKey(page, count - 1, tree.cellSize)) : '';
+      const keys = count === 0 ? 'empty' : count === 1 ? first : `${first} .. ${last}`;
+      lines.push(`${indent}leaf page ${pageNo}: ${count} of ${tree.leafCapacity} cells (${keys})`);
+      return;
+    }
+    lines.push(`${indent}internal page ${pageNo}: ${count} of ${tree.internalCapacity} keys`);
+    for (let i = 0; i <= count; i++) {
+      visit(node.childAt(page, i), depth + 1);
+      if (i < count) lines.push(`${indent}  -- key ${formatKey(node.internalKey(page, i))}`);
+    }
+  };
+  visit(tree.root, 0);
+  return lines;
+}
+
 /** Throws if any structural invariant is violated; otherwise returns the tree's shape. */
 export function checkTree(tree: BTree): { depth: number; cells: number; pages: Set<number> } {
   const pages = new Set<number>();
