@@ -184,4 +184,56 @@ export class BTree {
     });
     this.insertSeparator(parents, pageNo, middleKey, newPageNo);
   }
+
+  /** Positions a cursor on the first key >= `key`. */
+  seek(key: bigint): Cursor {
+    const { leaf, index } = this.locate(key);
+    return new Cursor(this, leaf, index);
+  }
+
+  /** Yields cells with lo <= key <= hi in order. The tree must not change meanwhile. */
+  *scan(lo = 0n, hi = 0xffffffffffffffffn): Generator<{ key: bigint; value: Buffer }> {
+    for (const cursor = this.seek(lo); cursor.valid && cursor.key <= hi; cursor.next()) {
+      yield { key: cursor.key, value: cursor.value };
+    }
+  }
+}
+
+/** Walks the leaf chain in key order. Any change to the tree invalidates it. */
+export class Cursor {
+  private readonly tree: BTree;
+  private page: Buffer;
+  private index: number;
+
+  constructor(tree: BTree, leaf: number, index: number) {
+    this.tree = tree;
+    this.page = tree.pager.readable(leaf);
+    this.index = index;
+    this.skipFinishedLeaves();
+  }
+
+  private skipFinishedLeaves(): void {
+    while (this.index >= node.cellCount(this.page) && node.link(this.page) !== 0) {
+      this.page = this.tree.pager.readable(node.link(this.page));
+      this.index = 0;
+    }
+  }
+
+  get valid(): boolean {
+    return this.index < node.cellCount(this.page);
+  }
+
+  get key(): bigint {
+    return node.leafKey(this.page, this.index, this.tree.cellSize);
+  }
+
+  get value(): Buffer {
+    const start = node.NODE_HEADER_SIZE + this.index * this.tree.cellSize;
+    return this.page.subarray(start + 8, start + this.tree.cellSize);
+  }
+
+  next(): void {
+    this.index++;
+    this.skipFinishedLeaves();
+  }
 }
