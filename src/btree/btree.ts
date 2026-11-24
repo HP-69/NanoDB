@@ -94,6 +94,21 @@ export class BTree {
     return true;
   }
 
+  /** Overwrites an existing value. Returns false if the key does not exist. */
+  update(key: bigint, value: Buffer): boolean {
+    this.checkValue(value);
+    const { leaf, index, found } = this.locate(key);
+    if (found) value.copy(this.valueAt(this.pager.writable(leaf), index));
+    return found;
+  }
+
+  /** Removes a cell without merging nodes. Returns false if the key does not exist. */
+  delete(key: bigint): boolean {
+    const { leaf, index, found } = this.locate(key);
+    if (found) node.removeCell(this.pager.writable(leaf), index, this.cellSize);
+    return found;
+  }
+
   /**
    * Moves the root's contents into a new page and makes the root an internal node
    * above it, so that the full node can be split without moving the root.
