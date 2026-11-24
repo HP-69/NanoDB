@@ -79,7 +79,7 @@ export class BTree {
   /** Returns false, changing nothing, if the key already exists. */
   insert(key: bigint, value: Buffer): boolean {
     this.checkValue(value);
-    const { leaf, index, found } = this.locate(key);
+    const { path, leaf, index, found } = this.locate(key);
     if (found) return false;
 
     const cell = Buffer.alloc(this.cellSize);
@@ -89,8 +89,84 @@ export class BTree {
     if (node.cellCount(this.pager.readable(leaf)) < this.leafCapacity) {
       node.insertCell(this.pager.writable(leaf), index, cell);
     } else {
-      throw new Error('leaf is full');
+      this.splitLeaf(path, leaf, index, cell);
     }
     return true;
+  }
+
+  /**
+   * Moves the root's contents into a new page and makes the root an internal node
+   * above it, so that the full node can be split without moving the root.
+   */
+  private pushDownRoot(): number {
+    const moved = this.pager.allocate();
+    const root = this.pager.writable(this.root);
+    const copy = this.pager.writable(moved);
+    root.copy(copy);
+    copy[1] = 0;
+    node.writeNode(root, { type: node.INTERNAL, root: true, count: 0, link: moved, cells: Buffer.alloc(0) });
+    return moved;
+  }
+
+  private splitLeaf(path: Step[], pageNo: number, index: number, cell: Buffer): void {
+    if (pageNo === this.root) {
+      pageNo = this.pushDownRoot();
+      path = [{ pageNo: this.root, child: 0 }];
+    }
+    const left = this.pager.writable(pageNo);
+    const cells = node.cellsWithInserted(left, index, cell);
+    const total = node.cellCount(left) + 1;
+    const keep = Math.ceil(total / 2);
+    const cut = keep * this.cellSize;
+
+    const newPageNo = this.pager.allocate();
+    node.writeNode(this.pager.writable(newPageNo), {
+      type: node.LEAF, root: false, count: total - keep, link: node.link(left), cells: cells.subarray(cut),
+    });
+    node.writeNode(left, {
+      type: node.LEAF, root: false, count: keep, link: newPageNo, cells: cells.subarray(0, cut),
+    });
+    this.insertSeparator(path, pageNo, node.leafKey(left, keep - 1, this.cellSize), newPageNo);
+  }
+
+  /** Records in the parent that `left` was split at `separator`, with the rest now in `right`. */
+  private insertSeparator(path: Step[], left: number, separator: bigint, right: number): void {
+    const { pageNo, child } = path[path.length - 1];
+    const cell = Buffer.alloc(node.INTERNAL_CELL_SIZE);
+    cell.writeUInt32BE(left, 0);
+    cell.writeBigUInt64BE(separator, 4);
+
+    // The existing pointer keeps its upper bound but now leads to the right half;
+    // the new cell in front of it leads to the left half.
+    const parent = this.pager.writable(pageNo);
+    node.setChildAt(parent, child, right);
+    if (node.cellCount(parent) < this.internalCapacity) node.insertCell(parent, child, cell);
+    else this.splitInternal(path, child, cell);
+  }
+
+  private splitInternal(path: Step[], index: number, cell: Buffer): void {
+    let { pageNo } = path[path.length - 1];
+    let parents = path.slice(0, -1);
+    if (pageNo === this.root) {
+      pageNo = this.pushDownRoot();
+      parents = [{ pageNo: this.root, child: 0 }];
+    }
+    const left = this.pager.writable(pageNo);
+    const cells = node.cellsWithInserted(left, index, cell);
+    const total = node.cellCount(left) + 1;
+    const middle = Math.floor(total / 2);
+    const at = middle * node.INTERNAL_CELL_SIZE;
+    const middleChild = cells.readUInt32BE(at);
+    const middleKey = cells.readBigUInt64BE(at + 4);
+
+    const newPageNo = this.pager.allocate();
+    node.writeNode(this.pager.writable(newPageNo), {
+      type: node.INTERNAL, root: false, count: total - middle - 1, link: node.link(left),
+      cells: cells.subarray(at + node.INTERNAL_CELL_SIZE),
+    });
+    node.writeNode(left, {
+      type: node.INTERNAL, root: false, count: middle, link: middleChild, cells: cells.subarray(0, at),
+    });
+    this.insertSeparator(parents, pageNo, middleKey, newPageNo);
   }
 }
