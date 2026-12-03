@@ -1,10 +1,17 @@
-import { leafCapacity } from '../btree/node.ts';
+import { INTERNAL_CAPACITY, NODE_HEADER_SIZE, leafCapacity } from '../btree/node.ts';
 
 export const MAX_COLUMNS = 16;
 export const MAX_NAME_BYTES = 64;
 export const MAX_COLUMN_NAME_BYTES = 32;
 /** The largest row that still leaves room for three rows on a leaf page. */
 export const MAX_ROW_SIZE = 1354;
+
+/** Limits of the trees below, for display. */
+export const TREE_LIMITS: [name: string, value: number][] = [
+  ['node header size', NODE_HEADER_SIZE],
+  ['internal node capacity', INTERNAL_CAPACITY],
+  ['index leaf capacity', leafCapacity(0)],
+];
 
 export interface Column {
   name: string;
