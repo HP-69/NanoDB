@@ -1,5 +1,6 @@
 import type { IndexHandle, TableHandle } from '../catalog/handles.ts';
 import type { ComparisonOperator } from '../sql/ast.ts';
+import { literalToSql } from '../sql/printer.ts';
 import type { BoundCondition } from './condition.ts';
 import type { Value } from './row.ts';
 
@@ -59,4 +60,25 @@ export function planQuery(table: TableHandle, where: BoundCondition | null): Pla
   }
   if (lo === -Infinity && hi === Infinity) return { kind: 'full' };
   return { kind: 'range', lo: lo === -Infinity ? undefined : lo, hi: hi === Infinity ? undefined : hi };
+}
+
+export function describePlan(table: TableHandle, plan: Plan): string {
+  const { name, columns, primaryKey } = table.def;
+  const pk = columns[primaryKey].name;
+  switch (plan.kind) {
+    case 'point':
+      return `POINT LOOKUP on ${name} (${pk} = ${plan.pk})`;
+    case 'index': {
+      const { def } = plan.index;
+      return `INDEX LOOKUP on ${name} using ${def.name} (${columns[def.column].name} = ${literalToSql(plan.value)})`;
+    }
+    case 'range': {
+      const bounds = [];
+      if (plan.lo !== undefined) bounds.push(`${pk} >= ${plan.lo}`);
+      if (plan.hi !== undefined) bounds.push(`${pk} <= ${plan.hi}`);
+      return `RANGE SCAN on ${name} (${bounds.join(' AND ')})`;
+    }
+    case 'full':
+      return `FULL SCAN on ${name}`;
+  }
 }
