@@ -3,13 +3,24 @@ import { TableHandle } from '../catalog/handles.ts';
 import {
   MAX_COLUMNS, MAX_COLUMN_NAME_BYTES, MAX_NAME_BYTES, MAX_ROW_SIZE, rowSize, sameName, type Column,
 } from '../catalog/schema.ts';
-import type { CreateIndex, CreateTable, DropTable, Name } from '../sql/ast.ts';
+import type { Condition, CreateIndex, CreateTable, Delete, DropTable, Name, Operand, Select } from '../sql/ast.ts';
 import { SqlError } from '../sql/errors.ts';
+import type { BoundCondition, BoundOperand } from './condition.ts';
 
 /**
  * Resolves names and checks types, so that a bad statement is rejected with a
  * position before anything is modified.
  */
+
+export interface BoundQuery {
+  table: TableHandle;
+  where: BoundCondition | null;
+}
+
+export interface BoundSelect extends BoundQuery {
+  /** Row positions of the selected columns. */
+  columns: number[];
+}
 
 function findTable(catalog: Catalog, { name, position }: Name): TableHandle {
   const found = catalog.find(name);
@@ -37,6 +48,41 @@ function checkUnique(names: Name[]): void {
     if (seen.has(name.toLowerCase())) throw new SqlError(`duplicate column: ${name}`, position);
     seen.add(name.toLowerCase());
   }
+}
+
+function bindCondition(table: TableHandle, condition: Condition): BoundCondition {
+  if (condition.kind === 'not') return { kind: 'not', operand: bindCondition(table, condition.operand) };
+  if (condition.kind !== 'comparison') {
+    return { kind: condition.kind, operands: condition.operands.map((operand) => bindCondition(table, operand)) };
+  }
+  const bind = (operand: Operand): { bound: BoundOperand; type: string } => {
+    if (operand.kind === 'literal') {
+      return { bound: { kind: 'literal', value: operand.value }, type: typeof operand.value === 'number' ? 'INT' : 'TEXT' };
+    }
+    const index = findColumn(table, operand);
+    return { bound: { kind: 'column', index }, type: table.def.columns[index].type };
+  };
+  const left = bind(condition.left);
+  const right = bind(condition.right);
+  if (left.type !== right.type) {
+    throw new SqlError(`cannot compare ${left.type} with ${right.type}`, condition.position);
+  }
+  return { kind: 'comparison', operator: condition.operator, left: left.bound, right: right.bound };
+}
+
+function bindQuery(catalog: Catalog, statement: { table: Name; where: Condition | null }): BoundQuery {
+  const table = findTable(catalog, statement.table);
+  return { table, where: statement.where === null ? null : bindCondition(table, statement.where) };
+}
+
+export function checkSelect(catalog: Catalog, statement: Select): BoundSelect {
+  const query = bindQuery(catalog, statement);
+  const columns = statement.columns?.map((name) => findColumn(query.table, name));
+  return { ...query, columns: columns ?? query.table.def.columns.map((_, i) => i) };
+}
+
+export function checkDelete(catalog: Catalog, statement: Delete): BoundQuery {
+  return bindQuery(catalog, statement);
 }
 
 export function checkCreateTable(
