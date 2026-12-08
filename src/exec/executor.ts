@@ -1,11 +1,13 @@
 import type { Catalog } from '../catalog/catalog.ts';
 import type { TableHandle } from '../catalog/handles.ts';
-import type { Insert, Select, Statement } from '../sql/ast.ts';
+import type { Delete, Insert, Select, Statement, Update } from '../sql/ast.ts';
 import type { Pager } from '../storage/pager.ts';
 import { evaluate } from './condition.ts';
 import { planQuery, type Plan } from './planner.ts';
 import { decodeRow, encodeRow, type Row, type Value } from './row.ts';
-import { checkCreateTable, checkDropTable, checkInsert, checkSelect, type BoundQuery } from './typecheck.ts';
+import {
+  checkCreateTable, checkDelete, checkDropTable, checkInsert, checkSelect, checkUpdate, type BoundQuery,
+} from './typecheck.ts';
 
 export type Result =
   | { kind: 'rows'; columns: { name: string; type: 'INT' | 'TEXT' }[]; rows: Value[][] }
@@ -117,7 +119,7 @@ export class Executor {
     }
   }
 
-  /** Reads all matching rows up front. */
+  /** Reads all matching rows up front, so that callers may then modify the table. */
   private matchingRows({ table, where }: BoundQuery): Row[] {
     const plan = planQuery(table, where);
     const rows: Row[] = [];
@@ -142,6 +144,8 @@ export class Executor {
   private write(statement: Statement): Result {
     switch (statement.kind) {
       case 'insert': return this.insert(statement);
+      case 'update': return this.update(statement);
+      case 'delete': return this.delete(statement);
       case 'create-table': {
         const { name, columns, primaryKey } = checkCreateTable(this.catalog, statement);
         this.catalog.createTable(name, columns, primaryKey);
@@ -166,5 +170,37 @@ export class Executor {
     }
     for (const index of table.indexes) index.add(row[index.def.column], pk);
     return done('1 row inserted', 1);
+  }
+
+  private update(statement: Update): Result {
+    const query = checkUpdate(this.catalog, statement);
+    const { table, assignments } = query;
+    const { columns, primaryKey } = table.def;
+    const rows = this.matchingRows(query);
+    for (const before of rows) {
+      const pk = before[primaryKey] as number;
+      const after = [...before];
+      for (const { index, value } of assignments) after[index] = value;
+      table.update(pk, encodeRow(columns, after));
+      for (const index of table.indexes) {
+        const { column } = index.def;
+        if (before[column] === after[column]) continue;
+        index.remove(before[column], pk);
+        index.add(after[column], pk);
+      }
+    }
+    return done(`${rows.length} ${rows.length === 1 ? 'row' : 'rows'} updated`, rows.length);
+  }
+
+  private delete(statement: Delete): Result {
+    const query = checkDelete(this.catalog, statement);
+    const { table } = query;
+    const rows = this.matchingRows(query);
+    for (const row of rows) {
+      const pk = row[table.def.primaryKey] as number;
+      table.delete(pk);
+      for (const index of table.indexes) index.remove(row[index.def.column], pk);
+    }
+    return done(`${rows.length} ${rows.length === 1 ? 'row' : 'rows'} deleted`, rows.length);
   }
 }
