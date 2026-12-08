@@ -3,9 +3,12 @@ import { TableHandle } from '../catalog/handles.ts';
 import {
   MAX_COLUMNS, MAX_COLUMN_NAME_BYTES, MAX_NAME_BYTES, MAX_ROW_SIZE, rowSize, sameName, type Column,
 } from '../catalog/schema.ts';
-import type { Condition, CreateIndex, CreateTable, Delete, DropTable, Name, Operand, Select } from '../sql/ast.ts';
+import type {
+  Condition, CreateIndex, CreateTable, Delete, DropTable, Insert, Literal, Name, Operand, Select, Update,
+} from '../sql/ast.ts';
 import { SqlError } from '../sql/errors.ts';
 import type { BoundCondition, BoundOperand } from './condition.ts';
+import type { Row, Value } from './row.ts';
 
 /**
  * Resolves names and checks types, so that a bad statement is rejected with a
@@ -20,6 +23,10 @@ export interface BoundQuery {
 export interface BoundSelect extends BoundQuery {
   /** Row positions of the selected columns. */
   columns: number[];
+}
+
+export interface BoundUpdate extends BoundQuery {
+  assignments: { index: number; value: Value }[];
 }
 
 function findTable(catalog: Catalog, { name, position }: Name): TableHandle {
@@ -48,6 +55,15 @@ function checkUnique(names: Name[]): void {
     if (seen.has(name.toLowerCase())) throw new SqlError(`duplicate column: ${name}`, position);
     seen.add(name.toLowerCase());
   }
+}
+
+function checkAssignable(column: Column, { value, position }: Literal): Value {
+  const type = typeof value === 'number' ? 'INT' : 'TEXT';
+  if (type !== column.type) throw new SqlError(`column ${column.name} is ${column.type}, but the value is ${type}`, position);
+  if (typeof value === 'string' && Buffer.byteLength(value) > column.size) {
+    throw new SqlError(`value is too long for ${column.name} TEXT(${column.size}): ${Buffer.byteLength(value)} bytes`, position);
+  }
+  return value;
 }
 
 function bindCondition(table: TableHandle, condition: Condition): BoundCondition {
@@ -81,8 +97,38 @@ export function checkSelect(catalog: Catalog, statement: Select): BoundSelect {
   return { ...query, columns: columns ?? query.table.def.columns.map((_, i) => i) };
 }
 
+export function checkUpdate(catalog: Catalog, statement: Update): BoundUpdate {
+  const query = bindQuery(catalog, statement);
+  const { columns, primaryKey } = query.table.def;
+  checkUnique(statement.assignments.map(({ column }) => column));
+  const assignments = statement.assignments.map(({ column, value }) => {
+    const index = findColumn(query.table, column);
+    if (index === primaryKey) throw new SqlError(`cannot update primary key ${column.name}`, column.position);
+    return { index, value: checkAssignable(columns[index], value) };
+  });
+  return { ...query, assignments };
+}
+
 export function checkDelete(catalog: Catalog, statement: Delete): BoundQuery {
   return bindQuery(catalog, statement);
+}
+
+export function checkInsert(catalog: Catalog, statement: Insert): { table: TableHandle; row: Row } {
+  const table = findTable(catalog, statement.table);
+  const { columns } = table.def;
+  const { values } = statement;
+  if (statement.columns !== null) checkUnique(statement.columns);
+  const targets = statement.columns?.map((name) => findColumn(table, name)) ?? columns.map((_, i) => i);
+  if (values.length !== targets.length) {
+    throw new SqlError(`expected ${targets.length} values, found ${values.length}`, values[0].position);
+  }
+  const missing = columns.find((_, i) => !targets.includes(i));
+  if (missing !== undefined) {
+    throw new SqlError(`missing a value for column ${missing.name} (there is no NULL)`, statement.table.position);
+  }
+  const row: Row = new Array(columns.length);
+  targets.forEach((index, i) => { row[index] = checkAssignable(columns[index], values[i]); });
+  return { table, row };
 }
 
 export function checkCreateTable(
