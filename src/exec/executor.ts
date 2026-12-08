@@ -1,12 +1,13 @@
 import type { Catalog } from '../catalog/catalog.ts';
 import type { TableHandle } from '../catalog/handles.ts';
-import type { Delete, Insert, Select, Statement, Update } from '../sql/ast.ts';
+import type { CreateIndex, Delete, Insert, Select, Statement, Update } from '../sql/ast.ts';
 import type { Pager } from '../storage/pager.ts';
 import { evaluate } from './condition.ts';
 import { planQuery, type Plan } from './planner.ts';
 import { decodeRow, encodeRow, type Row, type Value } from './row.ts';
 import {
-  checkCreateTable, checkDelete, checkDropTable, checkInsert, checkSelect, checkUpdate, type BoundQuery,
+  checkCreateIndex, checkCreateTable, checkDelete, checkDropTable, checkInsert, checkSelect, checkUpdate,
+  type BoundQuery,
 } from './typecheck.ts';
 
 export type Result =
@@ -146,6 +147,7 @@ export class Executor {
       case 'insert': return this.insert(statement);
       case 'update': return this.update(statement);
       case 'delete': return this.delete(statement);
+      case 'create-index': return this.createIndex(statement);
       case 'create-table': {
         const { name, columns, primaryKey } = checkCreateTable(this.catalog, statement);
         this.catalog.createTable(name, columns, primaryKey);
@@ -202,5 +204,16 @@ export class Executor {
       for (const index of table.indexes) index.remove(row[index.def.column], pk);
     }
     return done(`${rows.length} ${rows.length === 1 ? 'row' : 'rows'} deleted`, rows.length);
+  }
+
+  private createIndex(statement: CreateIndex): Result {
+    const { name, table, column } = checkCreateIndex(this.catalog, statement);
+    const { columns, primaryKey } = table.def;
+    const index = this.catalog.createIndex(name, table, column);
+    for (const data of table.scan()) {
+      const row = decodeRow(columns, data);
+      index.add(row[column], row[primaryKey] as number);
+    }
+    return done(`Index ${name} created`);
   }
 }
