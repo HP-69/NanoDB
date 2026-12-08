@@ -1,8 +1,11 @@
 import type { Catalog } from '../catalog/catalog.ts';
-import type { Statement } from '../sql/ast.ts';
+import type { TableHandle } from '../catalog/handles.ts';
+import type { Insert, Select, Statement } from '../sql/ast.ts';
 import type { Pager } from '../storage/pager.ts';
-import { type Value } from './row.ts';
-import { checkCreateTable, checkDropTable } from './typecheck.ts';
+import { evaluate } from './condition.ts';
+import { planQuery, type Plan } from './planner.ts';
+import { decodeRow, encodeRow, type Row, type Value } from './row.ts';
+import { checkCreateTable, checkDropTable, checkInsert, checkSelect, type BoundQuery } from './typecheck.ts';
 
 export type Result =
   | { kind: 'rows'; columns: { name: string; type: 'INT' | 'TEXT' }[]; rows: Value[][] }
@@ -33,6 +36,8 @@ export class Executor {
       case 'rollback':
         this.rollback();
         return done('Transaction rolled back');
+      case 'select':
+        return this.select(statement);
       default:
         return this.atomically(() => this.write(statement));
     }
@@ -85,10 +90,58 @@ export class Executor {
     }
   }
 
+  // ---- Reading ----
+
+  private *candidates(table: TableHandle, plan: Plan): Generator<Row> {
+    const { columns } = table.def;
+    switch (plan.kind) {
+      case 'point': {
+        const data = table.get(plan.pk);
+        if (data !== null) yield decodeRow(columns, data);
+        return;
+      }
+      case 'index':
+        for (const pk of plan.index.lookup(plan.value)) {
+          const data = table.get(pk);
+          if (data === null) {
+            throw new Error(`database is corrupted: index ${plan.index.def.name} refers to missing row ${pk}`);
+          }
+          yield decodeRow(columns, data);
+        }
+        return;
+      case 'range':
+      case 'full': {
+        const { lo, hi } = plan.kind === 'range' ? plan : {};
+        for (const data of table.scan(lo, hi)) yield decodeRow(columns, data);
+      }
+    }
+  }
+
+  /** Reads all matching rows up front. */
+  private matchingRows({ table, where }: BoundQuery): Row[] {
+    const plan = planQuery(table, where);
+    const rows: Row[] = [];
+    for (const row of this.candidates(table, plan)) {
+      if (where === null || evaluate(where, row)) rows.push(row);
+    }
+    return rows;
+  }
+
+  private select(statement: Select): Result {
+    const query = checkSelect(this.catalog, statement);
+    const columns = query.columns.map((index) => {
+      const { name, type } = query.table.def.columns[index];
+      return { name, type };
+    });
+    const rows = this.matchingRows(query).map((row) => query.columns.map((index) => row[index]));
+    return { kind: 'rows', columns, rows };
+  }
+
   // ---- Writing ----
 
   private write(statement: Statement): Result {
     switch (statement.kind) {
+      case 'insert': return this.insert(statement);
       case 'create-table': {
         const { name, columns, primaryKey } = checkCreateTable(this.catalog, statement);
         this.catalog.createTable(name, columns, primaryKey);
@@ -102,5 +155,16 @@ export class Executor {
       default:
         throw new Error(`${statement.kind} is not supported yet`);
     }
+  }
+
+  private insert(statement: Insert): Result {
+    const { table, row } = checkInsert(this.catalog, statement);
+    const { name, columns, primaryKey } = table.def;
+    const pk = row[primaryKey] as number;
+    if (!table.insert(pk, encodeRow(columns, row))) {
+      throw new Error(`duplicate primary key: ${name}.${columns[primaryKey].name} = ${pk}`);
+    }
+    for (const index of table.indexes) index.add(row[index.def.column], pk);
+    return done('1 row inserted', 1);
   }
 }
