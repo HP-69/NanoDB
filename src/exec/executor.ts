@@ -15,6 +15,11 @@ export type Result =
   /** `count` is the number of rows changed; null for statements that do not change rows. */
   | { kind: 'done'; message: string; count: number | null };
 
+export interface ExecuteOptions {
+  /** Ignore the planner, to compare its results with those of a plain scan. */
+  forceFullScan?: boolean;
+}
+
 function done(message: string, count: number | null = null): Result {
   return { kind: 'done', message, count };
 }
@@ -28,7 +33,7 @@ export class Executor {
     this.catalog = catalog;
   }
 
-  execute(statement: Statement): Result {
+  execute(statement: Statement, options: ExecuteOptions = {}): Result {
     switch (statement.kind) {
       case 'begin':
         this.pager.begin();
@@ -40,11 +45,11 @@ export class Executor {
         this.rollback();
         return done('Transaction rolled back');
       case 'select':
-        return this.select(statement);
+        return this.select(statement, options);
       case 'explain':
         return this.explain(statement);
       default:
-        return this.atomically(() => this.write(statement));
+        return this.atomically(() => this.write(statement, options));
     }
   }
 
@@ -123,8 +128,8 @@ export class Executor {
   }
 
   /** Reads all matching rows up front, so that callers may then modify the table. */
-  private matchingRows({ table, where }: BoundQuery): Row[] {
-    const plan = planQuery(table, where);
+  private matchingRows({ table, where }: BoundQuery, options: ExecuteOptions): Row[] {
+    const plan: Plan = options.forceFullScan ? { kind: 'full' } : planQuery(table, where);
     const rows: Row[] = [];
     for (const row of this.candidates(table, plan)) {
       if (where === null || evaluate(where, row)) rows.push(row);
@@ -132,13 +137,13 @@ export class Executor {
     return rows;
   }
 
-  private select(statement: Select): Result {
+  private select(statement: Select, options: ExecuteOptions): Result {
     const query = checkSelect(this.catalog, statement);
     const columns = query.columns.map((index) => {
       const { name, type } = query.table.def.columns[index];
       return { name, type };
     });
-    const rows = this.matchingRows(query).map((row) => query.columns.map((index) => row[index]));
+    const rows = this.matchingRows(query, options).map((row) => query.columns.map((index) => row[index]));
     return { kind: 'rows', columns, rows };
   }
 
@@ -155,11 +160,12 @@ export class Executor {
 
   private write(
     statement: Exclude<Statement, Select | Explain | { kind: 'begin' | 'commit' | 'rollback' }>,
+    options: ExecuteOptions,
   ): Result {
     switch (statement.kind) {
       case 'insert': return this.insert(statement);
-      case 'update': return this.update(statement);
-      case 'delete': return this.delete(statement);
+      case 'update': return this.update(statement, options);
+      case 'delete': return this.delete(statement, options);
       case 'create-index': return this.createIndex(statement);
       case 'create-table': {
         const { name, columns, primaryKey } = checkCreateTable(this.catalog, statement);
@@ -185,11 +191,11 @@ export class Executor {
     return done('1 row inserted', 1);
   }
 
-  private update(statement: Update): Result {
+  private update(statement: Update, options: ExecuteOptions): Result {
     const query = checkUpdate(this.catalog, statement);
     const { table, assignments } = query;
     const { columns, primaryKey } = table.def;
-    const rows = this.matchingRows(query);
+    const rows = this.matchingRows(query, options);
     for (const before of rows) {
       const pk = before[primaryKey] as number;
       const after = [...before];
@@ -205,10 +211,10 @@ export class Executor {
     return done(`${rows.length} ${rows.length === 1 ? 'row' : 'rows'} updated`, rows.length);
   }
 
-  private delete(statement: Delete): Result {
+  private delete(statement: Delete, options: ExecuteOptions): Result {
     const query = checkDelete(this.catalog, statement);
     const { table } = query;
-    const rows = this.matchingRows(query);
+    const rows = this.matchingRows(query, options);
     for (const row of rows) {
       const pk = row[table.def.primaryKey] as number;
       table.delete(pk);

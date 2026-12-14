@@ -5,7 +5,7 @@ import { TableHandle } from '../catalog/handles.ts';
 import { parse } from '../sql/parser.ts';
 import { createIndexToSql, createTableToSql } from '../sql/printer.ts';
 import { CHECKPOINT_THRESHOLD, PAGE_SIZE, Pager } from '../storage/pager.ts';
-import { Executor, type Result } from './executor.ts';
+import { Executor, type ExecuteOptions, type Result } from './executor.ts';
 
 /** An open database: the one entry point for everything above the executor. */
 export class Database {
@@ -26,8 +26,8 @@ export class Database {
   }
 
   /** Runs one SQL statement. */
-  execute(sql: string): Result {
-    return this.executor.execute(parse(sql));
+  execute(sql: string, options?: ExecuteOptions): Result {
+    return this.executor.execute(parse(sql), options);
   }
 
   get inTransaction(): boolean {
