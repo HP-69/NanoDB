@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { Database } from '../src/exec/database.ts';
-import { crashCopy, rowsOf, run, temporaryDatabase, withoutFsync } from './helpers.ts';
+import { crashCopy, openDatabase, rowsOf, run, temporaryDatabase, withoutFsync } from './helpers.ts';
 
 const CREATE = 'CREATE TABLE t (id INT, a INT, PRIMARY KEY (id))';
 
@@ -105,4 +107,34 @@ test('the log is synced before a commit returns, and the file before the log is 
   events.length = 0;
   db.close();
   assert.deepEqual(events.filter((event, i) => event !== events[i - 1]), ['write db', 'sync db', 'cut wal', 'sync wal']);
+});
+
+test('every acknowledged commit survives kill -9', async (t) => {
+  const path = temporaryDatabase(t);
+  const script = `
+    import { Database } from ${JSON.stringify(new URL('../src/exec/database.js', import.meta.url).href)};
+    import fs from 'node:fs';
+    const db = new Database(process.argv[1]);
+    db.execute('CREATE TABLE t (id INT, a INT, PRIMARY KEY (id))');
+    db.execute('CREATE INDEX t_a ON t (a)');
+    for (let i = 0; ; i++) {
+      db.execute('INSERT INTO t VALUES (' + i + ', ' + (i % 5) + ')');
+      fs.writeSync(1, i + '\\n');
+    }`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script, path], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let output = '';
+  child.stdout.on('data', (chunk) => {
+    output += chunk;
+    if (output.split('\n').length > 50) child.kill('SIGKILL');
+  });
+  await once(child, 'close');
+
+  const acknowledged = output.split('\n').length - 1;
+  assert.ok(acknowledged >= 50);
+  const db = openDatabase(t, path);
+  const ids = rowsOf(db, 'SELECT id FROM t').flat();
+  // One more may have been committed without the chance to say so.
+  assert.ok(ids.length === acknowledged || ids.length === acknowledged + 1);
+  assert.deepEqual(ids, ids.map((_, i) => i));
+  assert.deepEqual(rowsOf(db, 'SELECT id FROM t WHERE a = 3').flat(), ids.filter((id) => Number(id) % 5 === 3));
 });
