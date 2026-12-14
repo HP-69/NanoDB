@@ -1,9 +1,9 @@
 import type { Catalog } from '../catalog/catalog.ts';
 import type { TableHandle } from '../catalog/handles.ts';
-import type { CreateIndex, Delete, Insert, Select, Statement, Update } from '../sql/ast.ts';
+import type { CreateIndex, Delete, Explain, Insert, Select, Statement, Update } from '../sql/ast.ts';
 import type { Pager } from '../storage/pager.ts';
 import { evaluate } from './condition.ts';
-import { planQuery, type Plan } from './planner.ts';
+import { describePlan, planQuery, type Plan } from './planner.ts';
 import { decodeRow, encodeRow, type Row, type Value } from './row.ts';
 import {
   checkCreateIndex, checkCreateTable, checkDelete, checkDropTable, checkInsert, checkSelect, checkUpdate,
@@ -41,6 +41,8 @@ export class Executor {
         return done('Transaction rolled back');
       case 'select':
         return this.select(statement);
+      case 'explain':
+        return this.explain(statement);
       default:
         return this.atomically(() => this.write(statement));
     }
@@ -140,9 +142,20 @@ export class Executor {
     return { kind: 'rows', columns, rows };
   }
 
+  private explain({ statement }: Explain): Result {
+    const { table, where } =
+      statement.kind === 'select' ? checkSelect(this.catalog, statement)
+      : statement.kind === 'update' ? checkUpdate(this.catalog, statement)
+      : checkDelete(this.catalog, statement);
+    const description = describePlan(table, planQuery(table, where));
+    return { kind: 'rows', columns: [{ name: 'plan', type: 'TEXT' }], rows: [[description]] };
+  }
+
   // ---- Writing ----
 
-  private write(statement: Statement): Result {
+  private write(
+    statement: Exclude<Statement, Select | Explain | { kind: 'begin' | 'commit' | 'rollback' }>,
+  ): Result {
     switch (statement.kind) {
       case 'insert': return this.insert(statement);
       case 'update': return this.update(statement);
@@ -158,8 +171,6 @@ export class Executor {
         this.catalog.dropTable(table);
         return done(`Table ${table.def.name} dropped`);
       }
-      default:
-        throw new Error(`${statement.kind} is not supported yet`);
     }
   }
 
