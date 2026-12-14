@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { Database } from '../src/exec/database.ts';
-import { rowsOf, run, temporaryDatabase, withoutFsync } from './helpers.ts';
+import { crashCopy, rowsOf, run, temporaryDatabase, withoutFsync } from './helpers.ts';
 
 const CREATE = 'CREATE TABLE t (id INT, a INT, PRIMARY KEY (id))';
 
@@ -49,4 +49,60 @@ test('truncating or flipping a bit at every offset of the log keeps exactly the 
     damaged[offset] ^= 1 << (offset % 8);
     assert.equal(recover(target, file, damaged), commitsBefore(offset), `bit flipped at ${offset}`);
   }
+});
+
+test('a crash at any write of a checkpoint is repaired', (t) => {
+  withoutFsync(t);
+  const path = temporaryDatabase(t);
+  const crashed = `${path}.crashed.db`;
+  const db = new Database(path);
+  run(db, 'CREATE TABLE t (id INT, s TEXT, PRIMARY KEY (id))', 'CREATE INDEX t_s ON t (s)', 'BEGIN');
+  for (let i = 0; i < 100; i++) run(db, `INSERT INTO t VALUES (${i}, 'row ${i}')`);
+  run(db, 'COMMIT');
+  const expected = rowsOf(db, 'SELECT * FROM t');
+
+  // Snapshot the files whenever a page is half written.
+  const realWrite = fs.writeSync;
+  let crashes = 0;
+  let recovering = false;
+  t.mock.method(fs, 'writeSync', (fd: number, data: Buffer, offset: number, length: number, position: number) => {
+    if (recovering) return realWrite(fd, data, offset, length, position);
+    const written = realWrite(fd, data, offset, Math.ceil(length / 2), position);
+    recovering = true;
+    crashCopy(path, crashed);
+    const recovered = new Database(crashed);
+    assert.deepEqual(rowsOf(recovered, 'SELECT * FROM t'), expected);
+    assert.deepEqual(rowsOf(recovered, "SELECT id FROM t WHERE s = 'row 42'"), [[42]]);
+    recovered.close();
+    recovering = false;
+    crashes++;
+    return written;
+  });
+  db.close();
+  assert.ok(crashes > 10);
+});
+
+test('the log is synced before a commit returns, and the file before the log is cut', (t) => {
+  const path = temporaryDatabase(t);
+  const db = new Database(path);
+  const events: string[] = [];
+  const names = new Map<number, string>();
+  const nameOf = (fd: number) => {
+    const { ino } = fs.fstatSync(fd);
+    if (!names.has(ino)) names.set(ino, fs.statSync(path).ino === ino ? 'db' : 'wal');
+    return names.get(ino);
+  };
+  const { writeSync, fsyncSync, ftruncateSync } = fs;
+  t.mock.method(fs, 'writeSync', (...args: Parameters<typeof writeSync>) => {
+    events.push(`write ${nameOf(args[0])}`);
+    return writeSync(...args);
+  });
+  t.mock.method(fs, 'fsyncSync', (fd: number) => { events.push(`sync ${nameOf(fd)}`); fsyncSync(fd); });
+  t.mock.method(fs, 'ftruncateSync', (fd: number, size: number) => { events.push(`cut ${nameOf(fd)}`); ftruncateSync(fd, size); });
+
+  run(db, CREATE);
+  assert.deepEqual(events, ['write wal', 'sync wal']);
+  events.length = 0;
+  db.close();
+  assert.deepEqual(events.filter((event, i) => event !== events[i - 1]), ['write db', 'sync db', 'cut wal', 'sync wal']);
 });
