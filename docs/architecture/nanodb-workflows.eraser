@@ -22,7 +22,7 @@ alt [label: "db file missing or 0 bytes"] {
   Pager > Disk: write shop.db-init, fsyncSync, renameSync
 }
 
-Pager > Disk: openSync("r+") & verifyHeader("MINIDB01", 4096)
+Pager > Disk: openSync("r+") & verifyHeader("NANODB01", 4096)
 Pager > WAL: new Wal("shop.db-wal")
 Pager > Disk: fsyncDirectoryOf(path)
 Pager > WAL: recover()

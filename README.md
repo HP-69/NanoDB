@@ -7,8 +7,8 @@
 [![Node.js >= 22.2.0](https://img.shields.io/badge/node-%3E%3D22.2.0-3fb950?style=flat-square&logo=node.js&logoColor=white)](package.json)
 [![TypeScript 7.1](https://img.shields.io/badge/TypeScript-7.1-58a6ff?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
 [![Runtime Dependencies: 0](https://img.shields.io/badge/runtime%20deps-0-3fb950?style=flat-square)](package.json)
-[![Tests: 76/76 Passing](https://img.shields.io/badge/tests-76%2F76%20passing-3fb950?style=flat-square)](#test-suite-and-ci)
-[![File Format: MINIDB01](https://img.shields.io/badge/format-MINIDB01%20(4KB)-a371f7?style=flat-square)](#binary-formats-and-keys)
+[![Tests: 77/77 Passing](https://img.shields.io/badge/tests-77%2F77%20passing-3fb950?style=flat-square)](#test-suite-and-ci)
+[![File Format: NANODB01](https://img.shields.io/badge/format-NANODB01%20(4KB)-a371f7?style=flat-square)](#binary-formats-and-keys)
 [![Built-ins: fs | readline | zlib](https://img.shields.io/badge/built--ins-fs%20%7C%20readline%20%7C%20zlib-39c5cf?style=flat-square)](#architecture)
 
 <p>
@@ -82,7 +82,7 @@
 | Capability | Implementation | Source |
 | --- | --- | --- |
 | **Zero runtime deps** | Uses only 3 Node.js built-ins: `node:fs`, `node:readline`, `node:zlib` | `test/architecture.test.ts` |
-| **Single-file storage** | `MINIDB01` signature, fixed `4,096 B` pages, atomic `<name>.db-init` rename on create | `src/storage/pager.ts` |
+| **Single-file storage** | `NANODB01` signature, fixed `4,096 B` pages, atomic `<name>.db-init` rename on create | `src/storage/pager.ts` |
 | **Crash-safe WAL** | `BEGIN` / `PAGE` / `COMMIT` frames protected by IEEE `CRC-32` (`zlib.crc32`) + `fsyncSync` | `src/txn/wal.ts` |
 | **B+ tree engine** | Pinned root pages (`pushDownRoot`), binary search lower bounds, cursor range scans, invariant checker | `src/btree/btree.ts`, `inspect.ts` |
 | **Secondary indexes** | Order-preserving `INT` sign-flip & 32-bit FNV-1a hashed `TEXT` keys, always re-verified against full `WHERE` | `src/btree/keys.ts`, `src/exec/executor.ts` |
@@ -102,7 +102,7 @@ Requires **Node.js >= 22.2.0** (verified on Node `v26.13.0`, Darwin arm64, Apple
 ```sh
 npm install                  # dev dependencies only: TypeScript ^7.1.2 & @types/node ^22.20.8
 npm start -- shop            # builds & opens shop.db (creates it if missing)
-npm test                     # builds & runs all 76 tests via node --test
+npm test                     # builds & runs all 77 tests via node --test
 npm run bench                # builds & runs the 100,000-row benchmark
 ```
 
@@ -196,7 +196,7 @@ One statement per line; trailing semicolon (`;`) is optional. Keywords are case-
 
 | Member | Signature | Behavior |
 | --- | --- | --- |
-| `constructor` | `new Database(path: string)` | Opens/creates file, verifies `MINIDB01` header, replays WAL, initializes catalog |
+| `constructor` | `new Database(path: string)` | Opens/creates file, verifies `NANODB01` header, replays WAL, initializes catalog |
 | `execute` | `execute(sql: string, options?: { forceFullScan?: boolean }): Result` | Parses & executes one statement; returns `{ kind: 'rows', columns, rows }` or `{ kind: 'done', message, count }` |
 | `inTransaction` | `get inTransaction(): boolean` | Reflects `pager.inTransaction` |
 | `tableNames` | `tableNames(): string[]` | Sorted list of table names |
@@ -217,14 +217,14 @@ Every import rule below is verified automatically by [`test/architecture.test.ts
 
 | Layer | Files | LOC | Allowed Imports | Built-Ins | Responsibility |
 | --- | ---: | ---: | --- | --- | --- |
-| `src/index.ts` | 1 | 25 | `repl`, `exec` | — | CLI entry point, arg validation, TTY detection |
-| `src/repl` | 3 | 139 | `exec` | `node:readline` | Prompt loop, meta commands, ASCII table formatter |
-| `src/exec` | 6 | 653 | `sql`, `catalog`, `storage` | — | `Database` facade, typecheck, planner, executor, condition eval, row codec |
-| `src/sql` | 5 | 519 | *(none)* | — | Tokenizer, LL(1) parser, AST, SQL printer, `SqlError` |
-| `src/catalog` | 4 | 301 | `btree`, `storage` | — | Catalog cache, `704 B` row codec, `TableHandle` / `IndexHandle`, schema limits |
-| `src/btree` | 4 | 462 | `storage` | — | B+ tree operations, `10 B` page layout, key encoding (`FNV-1a`), `dumpTree`/`checkTree` |
-| `src/storage` | 1 | 274 | `txn` | `node:fs` | `Pager`: page cache, undo frames, commit/rollback, checkpoint, recovery |
-| `src/txn` | 1 | 159 | *(none)* | `node:fs`, `node:zlib` | `Wal`: record encoding, `append` + `fsync`, `parseWal`, truncate |
+| `src/index.ts` | 1 | 24 | `repl`, `exec` | — | CLI entry point, arg validation, TTY detection |
+| `src/repl` | 3 | 136 | `exec` | `node:readline` | Prompt loop, meta commands, ASCII table formatter |
+| `src/exec` | 6 | 647 | `sql`, `catalog`, `storage` | — | `Database` facade, typecheck, planner, executor, condition eval, row codec |
+| `src/sql` | 5 | 514 | *(none)* | — | Tokenizer, LL(1) parser, AST, SQL printer, `SqlError` |
+| `src/catalog` | 4 | 297 | `btree`, `storage` | — | Catalog cache, `704 B` row codec, `TableHandle` / `IndexHandle`, schema limits |
+| `src/btree` | 4 | 458 | `storage` | — | B+ tree operations, `10 B` page layout, key encoding (`FNV-1a`), `dumpTree`/`checkTree` |
+| `src/storage` | 1 | 276 | `txn` | `node:fs` | `Pager`: page cache, undo frames, commit/rollback, checkpoint, recovery |
+| `src/txn` | 1 | 158 | *(none)* | `node:fs`, `node:zlib` | `Wal`: record encoding, `append` + `fsync`, `parseWal`, truncate |
 
 > **Explicit layering notes** (all permitted in `ALLOWED` in `test/architecture.test.ts`):
 > 1. `src/exec/executor.ts` calls `Pager` directly for `begin`, `commit`, `rollback`, `beginStatement`, `endStatement`, and `rollbackStatement`.
@@ -274,7 +274,7 @@ sequenceDiagram
     end
     Pager->>Disk: write "shop.db-init", fsyncSync, renameSync
   end
-  Pager->>Disk: openSync("r+"), verifyHeader("MINIDB01", 4096)
+  Pager->>Disk: openSync("r+"), verifyHeader("NANODB01", 4096)
   Pager->>WAL: new Wal("shop.db-wal")
   Pager->>Disk: fsyncDirectoryOf(path)
   Pager->>WAL: recover()
@@ -392,13 +392,13 @@ sequenceDiagram
 
 <img src="docs/assets/storage-layout.svg" alt="NanoDB exact byte-level binary storage, B+ tree, WAL, catalog, row, and key layouts" width="100%" />
 
-All multi-byte integers are **big-endian (BE)**. Note that the on-disk signature is intentionally **`MINIDB01`** (not `NANODB01`).
+All multi-byte integers are **big-endian (BE)**. New files carry the signature **`NANODB01`**. Files written by earlier versions carry `MINIDB01`; their layout is identical, so they still open and keep that signature.
 
 ### Database File Header (Page 0)
 
 | Offset | Size | Type | Field | Initial / Constraint |
 | --- | ---: | --- | --- | --- |
-| `0..7` | 8 B | `latin1` | `magic` | Must equal `'MINIDB01'` |
+| `0..7` | 8 B | `latin1` | `magic` | `'NANODB01'`, or `'MINIDB01'` in files from earlier versions |
 | `8..11` | 4 B | `uint32 BE` | `page_size` | Must equal `4096` |
 | `12..15` | 4 B | `uint32 BE` | `page_count` | Starts at `1`; incremented by `allocate()` |
 | `16..19` | 4 B | `uint32 BE` | `catalog_root` | Starts at `0`; assigned page 1 on first open |
@@ -492,7 +492,7 @@ NanoDB uses two error classes: **`SqlError`** (user-facing syntax, semantic, or 
 
 | Scenario | Behavior | Durable Outcome |
 | --- | --- | --- |
-| Crash during `CREATE` (new DB) | Writes header to `<name>.db-init`, `fsyncSync`, then `renameSync` | Either no `<name>.db` or a complete 4,096 B `MINIDB01` file |
+| Crash during `CREATE` (new DB) | Writes header to `<name>.db-init`, `fsyncSync`, then `renameSync` | Either no `<name>.db` or a complete 4,096 B `NANODB01` file |
 | Existing `<name>.db-wal` with missing/empty `.db` | Throws immediately before modifying anything | Log preserved — never silently deleted |
 | Foreign / non-NanoDB file opened | `verifyHeader()` fails *before* `new Wal()` | File and `.db-wal` untouched |
 | Statement fails outside `BEGIN` | `rollback()` restores before-images & drops allocated pages; `catalog.reload()` | Zero trace left |
@@ -511,34 +511,34 @@ NanoDB uses two error classes: **`SqlError`** (user-facing syntax, semantic, or 
 
 | File | LOC | Role |
 | --- | ---: | --- |
-| `src/index.ts` | 25 | CLI argument parsing, TTY detection, DB lifecycle |
-| `src/txn/wal.ts` | 159 | WAL record codec, `writeFully`/`readFully`, `parseWal`, `Wal` class |
-| `src/storage/pager.ts` | 274 | `MINIDB01` file creation, header verify, page cache, undo frames, checkpoint, recovery |
-| `src/btree/node.ts` | 116 | 10 B header accessors, `lowerBound` binary search, cell insert/remove |
-| `src/btree/keys.ts` | 34 | Sign-flip INT encoding, FNV-1a 32-bit hash, `tableKey`, `indexKey` |
-| `src/btree/btree.ts` | 240 | `BTree` (`get`/`insert`/`update`/`delete`/`seek`/`scan`, splits, `pushDownRoot`) & `Cursor` |
-| `src/btree/inspect.ts` | 72 | `dumpTree()` formatter & `checkTree()` structural invariant verifier |
-| `src/catalog/schema.ts` | 61 | Limits (`MAX_COLUMNS`, `MAX_ROW_SIZE`, name limits), size helpers, `sameName` |
-| `src/catalog/codec.ts` | 71 | Fixed `704 B` table/index catalog row encode/decode |
-| `src/catalog/handles.ts` | 86 | `TableHandle` & `IndexHandle` wrappers around `BTree` |
-| `src/catalog/catalog.ts` | 83 | In-memory catalog cache backed by page-0-rooted B+ tree |
-| `src/sql/errors.ts` | 17 | `Position` and `SqlError` (1-based line/column) |
-| `src/sql/ast.ts` | 103 | Statement, condition (flat `and`/`or`), and operand types |
-| `src/sql/tokenizer.ts` | 66 | Regex-sticky lexer, 25 keywords, string unescaping, `toWellFormed()` |
-| `src/sql/parser.ts` | 255 | LL(1) recursive-descent parser, `MAX_NESTING = 200`, `INT` bounds check |
-| `src/sql/printer.ts` | 78 | Canonical AST → SQL printer (minimal round-trip parenthesization) |
-| `src/exec/row.ts` | 28 | Fixed-size `INT` (`4 B`) & `TEXT(n)` (`4 + n B`) row encode/decode |
-| `src/exec/condition.ts` | 46 | UTF-8 byte-wise comparison (`Buffer.compare`) & boolean evaluation |
-| `src/exec/typecheck.ts` | 175 | Name resolution, type checks, size limits, duplicate/missing column guards |
-| `src/exec/planner.ts` | 85 | `requiredTerms`, plan selector (`point`/`index`/`range`/`full`), `describePlan` |
-| `src/exec/executor.ts` | 237 | Atomic execution, index maintenance, `EXPLAIN`, rollback coordination |
-| `src/exec/database.ts` | 82 | Public `Database` class wiring `Pager`, `Catalog`, and `Executor` |
-| `src/repl/table.ts` | 38 | ASCII grid renderer with control-character escaping & right-aligned `INT`s |
-| `src/repl/meta.ts` | 48 | `.tables`, `.schema`, `.btree`, `.constants`, `.help` dispatcher |
-| `src/repl/repl.ts` | 53 | `runLine()` & `startRepl()` loop with `nanodb>` / `nanodb*>` prompt |
+| `src/index.ts` | 24 | CLI argument parsing, TTY detection, DB lifecycle |
+| `src/txn/wal.ts` | 158 | WAL record codec, `writeFully`/`readFully`, `parseWal`, `Wal` class |
+| `src/storage/pager.ts` | 276 | `NANODB01` file creation, header verify, page cache, undo frames, checkpoint, recovery |
+| `src/btree/node.ts` | 115 | 10 B header accessors, `lowerBound` binary search, cell insert/remove |
+| `src/btree/keys.ts` | 33 | Sign-flip INT encoding, FNV-1a 32-bit hash, `tableKey`, `indexKey` |
+| `src/btree/btree.ts` | 239 | `BTree` (`get`/`insert`/`update`/`delete`/`seek`/`scan`, splits, `pushDownRoot`) & `Cursor` |
+| `src/btree/inspect.ts` | 71 | `dumpTree()` formatter & `checkTree()` structural invariant verifier |
+| `src/catalog/schema.ts` | 60 | Limits (`MAX_COLUMNS`, `MAX_ROW_SIZE`, name limits), size helpers, `sameName` |
+| `src/catalog/codec.ts` | 70 | Fixed `704 B` table/index catalog row encode/decode |
+| `src/catalog/handles.ts` | 85 | `TableHandle` & `IndexHandle` wrappers around `BTree` |
+| `src/catalog/catalog.ts` | 82 | In-memory catalog cache backed by page-0-rooted B+ tree |
+| `src/sql/errors.ts` | 16 | `Position` and `SqlError` (1-based line/column) |
+| `src/sql/ast.ts` | 102 | Statement, condition (flat `and`/`or`), and operand types |
+| `src/sql/tokenizer.ts` | 65 | Regex-sticky lexer, 25 keywords, string unescaping, `toWellFormed()` |
+| `src/sql/parser.ts` | 254 | LL(1) recursive-descent parser, `MAX_NESTING = 200`, `INT` bounds check |
+| `src/sql/printer.ts` | 77 | Canonical AST → SQL printer (minimal round-trip parenthesization) |
+| `src/exec/row.ts` | 27 | Fixed-size `INT` (`4 B`) & `TEXT(n)` (`4 + n B`) row encode/decode |
+| `src/exec/condition.ts` | 45 | UTF-8 byte-wise comparison (`Buffer.compare`) & boolean evaluation |
+| `src/exec/typecheck.ts` | 174 | Name resolution, type checks, size limits, duplicate/missing column guards |
+| `src/exec/planner.ts` | 84 | `requiredTerms`, plan selector (`point`/`index`/`range`/`full`), `describePlan` |
+| `src/exec/executor.ts` | 236 | Atomic execution, index maintenance, `EXPLAIN`, rollback coordination |
+| `src/exec/database.ts` | 81 | Public `Database` class wiring `Pager`, `Catalog`, and `Executor` |
+| `src/repl/table.ts` | 37 | ASCII grid renderer with control-character escaping & right-aligned `INT`s |
+| `src/repl/meta.ts` | 47 | `.tables`, `.schema`, `.btree`, `.constants`, `.help` dispatcher |
+| `src/repl/repl.ts` | 52 | `runLine()` & `startRepl()` loop with `nanodb>` / `nanodb*>` prompt |
 | `bench/bench.ts` | 65 | 100,000-row insert batching, secondary index, and PK lookup benchmark |
 
-**Total:** 25 source files (**2,507 LOC**), 16 test files (**1,367 LOC**), 1 benchmark file (**65 LOC**).
+**Total:** 25 source files (**2,510 LOC**), 16 test files (**1,386 LOC**), 1 benchmark file (**65 LOC**).
 
 ---
 
@@ -546,7 +546,8 @@ NanoDB uses two error classes: **`SqlError`** (user-facing syntax, semantic, or 
 
 | Constant | Value | File | Note |
 | --- | ---: | --- | --- |
-| `MAGIC` | `'MINIDB01'` | `src/storage/pager.ts` | 8-byte latin1 file header signature |
+| `MAGIC` | `'NANODB01'` | `src/storage/pager.ts` | 8-byte latin1 file header signature |
+| `LEGACY_MAGIC` | `'MINIDB01'` | `src/storage/pager.ts` | Signature of earlier versions, still accepted on open |
 | `PAGE_SIZE` | `4096` | `src/txn/wal.ts` | Bytes per database/WAL page |
 | `NODE_HEADER_SIZE` | `10` | `src/btree/node.ts` | Leaves `4,086 B` usable per page |
 | `INTERNAL_CELL_SIZE` | `12` | `src/btree/node.ts` | `4 B` child + `8 B` key |
@@ -599,7 +600,7 @@ Measured with `npm run bench` (`bench/bench.ts`) on **Node.js `v26.13.0`**, **Da
 
 ## Test Suite and CI
 
-Run `npm test` (executes `tsc && node --test "dist/test/*.test.js"`). Latest run: **76 / 76 passing**, **0 failing**, **0 skipped** (`4.10 s`).
+Run `npm test` (executes `tsc && node --test "dist/test/*.test.js"`). Latest run: **77 / 77 passing**, **0 failing**, **0 skipped** (`4.38 s`).
 
 | Test File | Tests | What It Verifies |
 | --- | ---: | --- |
@@ -609,7 +610,7 @@ Run `npm test` (executes `tsc && node --test "dist/test/*.test.js"`). Latest run
 | `test/crash.test.ts` | 4 | Byte-by-byte WAL truncate & bit-flip fuzzing, crash at every checkpoint write, `fsync` order, `SIGKILL` (`kill -9`) recovery |
 | `test/indexes.test.ts` | 4 | Hash-collision safety, backfill on create, updating indexed column mid-query, random mutations & rollbacks |
 | `test/keys.test.ts` | 3 | Signed→unsigned order preservation, published FNV-1a vectors (`""`, `"a"`, `"foobar"`), composite index sorting |
-| `test/pager.test.ts` | 11 | `MINIDB01` header, persistence, undo/drop rollback, statement undo, read-only tx, checkpoint threshold, failed log write, foreign file rejection, torn last page repair |
+| `test/pager.test.ts` | 12 | `NANODB01` header, opening `MINIDB01` files, persistence, undo/drop rollback, statement undo, read-only tx, checkpoint threshold, failed log write, foreign file rejection, torn last page repair |
 | `test/parser.test.ts` | 6 | `AST -> SQL -> AST` round-trips, precedence, random conditions, error positions, `MAX_NESTING = 200`, mutated input fuzzing |
 | `test/planner.test.ts` | 4 | Priority selection, `EXPLAIN` side-effect freedom, edge/contradiction ranges, 5,000 random conditions agreeing with full scan & independent evaluator |
 | `test/repl.test.ts` | 4 | Table alignment & control-char escaping, meta commands, piped script + `.exit`, unopenable DB reporting |
@@ -618,7 +619,7 @@ Run `npm test` (executes `tsc && node --test "dist/test/*.test.js"`). Latest run
 | `test/tokenizer.test.ts` | 8 | Case sensitivity, longest-match operators, doubled-quote strings, line/col tracking, malformed/unterminated/emoji rejections |
 | `test/transactions.test.ts` | 6 | Rollback of rows & DDL, invalid state errors, close discards open tx, write-fault injection outside & inside `BEGIN`, failed `COMMIT` rollback |
 | `test/wal.test.ts` | 3 | Record byte layout, stop at first damaged tx, failed append truncation |
-| **Total (15 suites)** | **76** | **76 passing · 0 failing · 0 skipped** (`test/helpers.ts` provides shared temp DB, fault injection & seeded RNG utilities) |
+| **Total (15 suites)** | **77** | **77 passing · 0 failing · 0 skipped** (`test/helpers.ts` provides shared temp DB, fault injection & seeded RNG utilities) |
 
 **CI Status:** This repository does not currently contain a `.github/workflows/` CI configuration. Tests are executed locally with `npm test`.
 

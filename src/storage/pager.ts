@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import { PAGE_SIZE, Wal, readFully, writeFully, type PageImage } from '../txn/wal.ts';
 
 export { PAGE_SIZE };
-export const MAGIC = 'MINIDB01';
+export const MAGIC = 'NANODB01';
+/** Written by earlier versions. The format is otherwise the same, so such files still open. */
+export const LEGACY_MAGIC = 'MINIDB01';
 /** A commit that leaves more PAGE records than this in the log triggers a checkpoint. */
 export const CHECKPOINT_THRESHOLD = 1000;
 
@@ -94,7 +96,8 @@ export class Pager {
 
   private verifyHeader(path: string): void {
     const header = readFully(this.fd, PAGE_SIZE, 0);
-    if (header.toString('latin1', 0, MAGIC.length) !== MAGIC || header.length < PAGE_SIZE) {
+    const magic = header.toString('latin1', 0, MAGIC.length);
+    if ((magic !== MAGIC && magic !== LEGACY_MAGIC) || header.length < PAGE_SIZE) {
       throw new Error(`${path} is not a NanoDB database`);
     }
     const pageSize = header.readUInt32BE(PAGE_SIZE_OFFSET);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { CHECKPOINT_THRESHOLD, PAGE_SIZE, Pager } from '../src/storage/pager.ts';
+import { CHECKPOINT_THRESHOLD, LEGACY_MAGIC, PAGE_SIZE, Pager } from '../src/storage/pager.ts';
 import { crashCopy, temporaryDatabase, withoutFsync } from './helpers.ts';
 
 function allocateFilled(pager: Pager, fill: number): number {
@@ -15,9 +15,28 @@ test('a new file has the documented header', (t) => {
   new Pager(path).close();
   const file = fs.readFileSync(path);
   assert.equal(file.length, PAGE_SIZE);
-  assert.equal(file.toString('latin1', 0, 8), 'MINIDB01');
+  assert.equal(file.toString('latin1', 0, 8), 'NANODB01');
   assert.equal(file.readUInt32BE(8), 4096);
   assert.equal(file.readUInt32BE(12), 1);
+});
+
+test('a file with the signature of earlier versions still opens, and keeps it', (t) => {
+  const path = temporaryDatabase(t);
+  new Pager(path).close();
+  const file = fs.readFileSync(path);
+  file.write(LEGACY_MAGIC, 0, 'latin1');
+  fs.writeFileSync(path, file);
+
+  let pager = new Pager(path);
+  pager.begin();
+  const pageNo = allocateFilled(pager, 7);
+  pager.commit();
+  pager.close();
+
+  pager = new Pager(path);
+  assert.deepEqual(pager.readable(pageNo), Buffer.alloc(PAGE_SIZE, 7));
+  pager.close();
+  assert.equal(fs.readFileSync(path).toString('latin1', 0, 8), 'MINIDB01');
 });
 
 test('committed pages survive close and reopen', (t) => {

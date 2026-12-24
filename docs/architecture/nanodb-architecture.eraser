@@ -2,7 +2,7 @@
 // Import into https://app.eraser.io (Diagram as Code -> Cloud Architecture)
 // Enforced by test/architecture.test.ts | Built-ins allowed: node:fs, node:readline, node:zlib
 
-title NanoDB Layered Architecture (v1.0.0 · MINIDB01)
+title NanoDB Layered Architecture (v1.0.0 · NANODB01)
 
 CLI Entry [icon: terminal, color: blue] {
   index_ts [label: "src/index.ts\nCLI arg parsing & TTY detect"]
@@ -54,7 +54,7 @@ Transaction Layer [icon: shield, color: red] {
 }
 
 Filesystem [icon: database, color: gray] {
-  db_file [label: "<name>.db\nMINIDB01 · 4096 B pages"]
+  db_file [label: "<name>.db\nNANODB01 · 4096 B pages"]
   wal_file [label: "<name>.db-wal\nAppend-only durable log"]
 }
 

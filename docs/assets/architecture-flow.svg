@@ -170,7 +170,7 @@
     <rect x="44" y="612" width="1112" height="82" rx="10" fill="#11161d" stroke="#30363d" stroke-dasharray="6 4"/>
     <text x="64" y="635" class="mono" font-size="11" fill="#8b949e">OS FILESYSTEM · SINGLE-PROCESS SYNCHRONOUS I/O (fs.readSync / fs.writeSync / fs.fsyncSync / fs.ftruncateSync / fs.renameSync)</text>
     <rect x="64" y="647" width="490" height="36" rx="8" fill="#161b22" stroke="#39c5cf" stroke-opacity="0.7"/>
-    <text x="309" y="669" class="mono" font-size="12" fill="#e6edf3" text-anchor="middle">&lt;name&gt;.db · MINIDB01 header + 4,096 B pages (atomic -init rename)</text>
+    <text x="309" y="669" class="mono" font-size="12" fill="#e6edf3" text-anchor="middle">&lt;name&gt;.db · NANODB01 header + 4,096 B pages (atomic -init rename)</text>
 
     <rect x="646" y="647" width="490" height="36" rx="8" fill="#161b22" stroke="#f85149" stroke-opacity="0.7"/>
     <text x="891" y="669" class="mono" font-size="12" fill="#e6edf3" text-anchor="middle">&lt;name&gt;.db-wal · append-only frames, fsync before return, truncate on ckpt</text>

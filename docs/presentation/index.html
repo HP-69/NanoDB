@@ -181,7 +181,7 @@
 
 <div class="app">
   <header class="topbar">
-    <div class="brand"><span class="dot"></span> NanoDB <span class="tag">MINIDB01</span></div>
+    <div class="brand"><span class="dot"></span> NanoDB <span class="tag">NANODB01</span></div>
     <nav class="tabs" id="tabs"></nav>
     <div class="controls">
       <button class="btn" id="btn-prev" title="Previous (ArrowLeft)">&larr;</button>
@@ -211,10 +211,10 @@
       <div class="grid-6">
         <div class="card kpi"><div class="val" data-target="0" style="color:var(--green)">0</div><div class="lbl">Runtime dependencies</div></div>
         <div class="card kpi"><div class="val" data-target="4096" style="color:var(--blue)">0</div><div class="lbl">Page size (bytes)</div></div>
-        <div class="card kpi"><div class="val" data-target="76" data-suffix="/76" style="color:var(--purple)">0</div><div class="lbl">Passing tests (4.1 s)</div></div>
+        <div class="card kpi"><div class="val" data-target="77" data-suffix="/77" style="color:var(--purple)">0</div><div class="lbl">Passing tests (4.4 s)</div></div>
         <div class="card kpi"><div class="val" data-target="522787" data-suffix="/s" style="color:var(--cyan)">0</div><div class="lbl">PK lookups (100k rows)</div></div>
         <div class="card kpi"><div class="val" data-target="1687" data-suffix="x" style="color:var(--amber)">0</div><div class="lbl">Batch vs auto-commit</div></div>
-        <div class="card kpi"><div class="val" data-target="2507" style="color:var(--text)">0</div><div class="lbl">Source lines (25 files)</div></div>
+        <div class="card kpi"><div class="val" data-target="2510" style="color:var(--text)">0</div><div class="lbl">Source lines (25 files)</div></div>
       </div>
 
       <div class="card">
@@ -570,14 +570,14 @@
 
   // Slide 2: Interactive Architecture Explorer
   const LAYERS = [
-    { id: 'index.ts', label: 'src/index.ts (CLI)', loc: '25 LOC', deps: ['repl', 'exec'], builtins: 'none', files: ['src/index.ts'], note: 'Opens [name].db (default nanodb.db), rejects flags or >1 arg (exit 2), detects TTY vs piped stdin, always closes DB in finally.' },
-    { id: 'repl', label: 'src/repl (REPL & Formatting)', loc: '139 LOC', deps: ['exec'], builtins: 'node:readline', files: ['repl.ts', 'meta.ts', 'table.ts'], note: 'Prompt shows nanodb*> during an open transaction. Supports .tables, .schema, .btree, .constants, .help, .exit. Escapes control chars in ASCII output.' },
-    { id: 'exec', label: 'src/exec (Execution Engine)', loc: '653 LOC', deps: ['sql', 'catalog', 'storage'], builtins: 'none', files: ['database.ts', 'executor.ts', 'planner.ts', 'typecheck.ts', 'condition.ts', 'row.ts'], note: 'Calls pager directly for BEGIN/COMMIT/ROLLBACK and Database wires pager + catalog together. Always re-evaluates full WHERE clause on candidate rows.' },
-    { id: 'sql', label: 'src/sql (Frontend & Printer)', loc: '519 LOC', deps: [], builtins: 'none', files: ['tokenizer.ts', 'parser.ts', 'ast.ts', 'printer.ts', 'errors.ts'], note: 'Pure layer (zero imports). 25 keywords, LL(1) recursive-descent parser, flat AND/OR chains, MAX_NESTING = 200, SqlError reports 1-based line/column.' },
-    { id: 'catalog', label: 'src/catalog (Metadata)', loc: '301 LOC', deps: ['btree', 'storage'], builtins: 'none', files: ['catalog.ts', 'codec.ts', 'handles.ts', 'schema.ts'], note: 'Stores tables & indexes as fixed 704-byte rows in a dedicated B+ tree rooted at page 0 offset 16. Cached in memory; reload() required after every rollback.' },
-    { id: 'btree', label: 'src/btree (B+ Trees & Keys)', loc: '462 LOC', deps: ['storage'], builtins: 'none', files: ['btree.ts', 'node.ts', 'keys.ts', 'inspect.ts'], note: 'Fixed uint64 BE keys with root pinned forever (pushDownRoot splits upward). Internal capacity 340, index leaf 510. Deletions never merge nodes.' },
-    { id: 'storage', label: 'src/storage (Pager)', loc: '274 LOC', deps: ['txn'], builtins: 'node:fs', files: ['pager.ts'], note: 'MINIDB01 magic, 4,096 B pages, unbounded Map page cache, dual UndoFrames (transaction + statement), checkpoint at >1000 WAL PAGE records.' },
-    { id: 'txn', label: 'src/txn (Write-Ahead Log)', loc: '159 LOC', deps: [], builtins: 'node:fs, node:zlib', files: ['wal.ts'], note: 'Append-only frame format: BEGIN (9B) + N*PAGE (4,109B) + COMMIT (13B w/ IEEE CRC-32). Stops at first torn/bad transaction. Truncates on append error.' },
+    { id: 'index.ts', label: 'src/index.ts (CLI)', loc: '24 LOC', deps: ['repl', 'exec'], builtins: 'none', files: ['src/index.ts'], note: 'Opens [name].db (default nanodb.db), rejects flags or >1 arg (exit 2), detects TTY vs piped stdin, always closes DB in finally.' },
+    { id: 'repl', label: 'src/repl (REPL & Formatting)', loc: '136 LOC', deps: ['exec'], builtins: 'node:readline', files: ['repl.ts', 'meta.ts', 'table.ts'], note: 'Prompt shows nanodb*> during an open transaction. Supports .tables, .schema, .btree, .constants, .help, .exit. Escapes control chars in ASCII output.' },
+    { id: 'exec', label: 'src/exec (Execution Engine)', loc: '647 LOC', deps: ['sql', 'catalog', 'storage'], builtins: 'none', files: ['database.ts', 'executor.ts', 'planner.ts', 'typecheck.ts', 'condition.ts', 'row.ts'], note: 'Calls pager directly for BEGIN/COMMIT/ROLLBACK and Database wires pager + catalog together. Always re-evaluates full WHERE clause on candidate rows.' },
+    { id: 'sql', label: 'src/sql (Frontend & Printer)', loc: '514 LOC', deps: [], builtins: 'none', files: ['tokenizer.ts', 'parser.ts', 'ast.ts', 'printer.ts', 'errors.ts'], note: 'Pure layer (zero imports). 25 keywords, LL(1) recursive-descent parser, flat AND/OR chains, MAX_NESTING = 200, SqlError reports 1-based line/column.' },
+    { id: 'catalog', label: 'src/catalog (Metadata)', loc: '297 LOC', deps: ['btree', 'storage'], builtins: 'none', files: ['catalog.ts', 'codec.ts', 'handles.ts', 'schema.ts'], note: 'Stores tables & indexes as fixed 704-byte rows in a dedicated B+ tree rooted at page 0 offset 16. Cached in memory; reload() required after every rollback.' },
+    { id: 'btree', label: 'src/btree (B+ Trees & Keys)', loc: '458 LOC', deps: ['storage'], builtins: 'none', files: ['btree.ts', 'node.ts', 'keys.ts', 'inspect.ts'], note: 'Fixed uint64 BE keys with root pinned forever (pushDownRoot splits upward). Internal capacity 340, index leaf 510. Deletions never merge nodes.' },
+    { id: 'storage', label: 'src/storage (Pager)', loc: '276 LOC', deps: ['txn'], builtins: 'node:fs', files: ['pager.ts'], note: 'NANODB01 magic, 4,096 B pages, unbounded Map page cache, dual UndoFrames (transaction + statement), checkpoint at >1000 WAL PAGE records.' },
+    { id: 'txn', label: 'src/txn (Write-Ahead Log)', loc: '158 LOC', deps: [], builtins: 'node:fs, node:zlib', files: ['wal.ts'], note: 'Append-only frame format: BEGIN (9B) + N*PAGE (4,109B) + COMMIT (13B w/ IEEE CRC-32). Stops at first torn/bad transaction. Truncates on append error.' },
   ];
   let selLayer = 'exec';
   const archList = document.getElementById('arch-list');
