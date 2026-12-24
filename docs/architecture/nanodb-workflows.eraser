@@ -1,0 +1,92 @@
+// NanoDB — Core Runtime Workflows (Eraser.io Sequence & Flowchart DSL)
+// Import into https://app.eraser.io (Diagram as Code -> Sequence Diagram)
+
+title NanoDB End-to-End Workflows
+
+// --- Workflow 1: Database Open & Crash Recovery ---
+User [icon: user]
+Database [icon: cpu]
+Pager [icon: hard-drive]
+WAL [icon: shield]
+Catalog [icon: book-open]
+Disk [icon: database]
+
+User > Database: new Database("shop.db")
+Database > Pager: new Pager(path)
+
+alt [label: "db file missing or 0 bytes"] {
+  Pager > Disk: stat shop.db-wal
+  opt [label: "wal size > 0"] {
+    Pager --> User: Error: WAL exists without DB file
+  }
+  Pager > Disk: write shop.db-init, fsyncSync, renameSync
+}
+
+Pager > Disk: openSync("r+") & verifyHeader("MINIDB01", 4096)
+Pager > WAL: new Wal("shop.db-wal")
+Pager > Disk: fsyncDirectoryOf(path)
+Pager > WAL: recover()
+WAL > WAL: parseWal() stops at first torn/bad CRC-32 tx
+WAL --> Pager: intact WalTransaction[]
+Pager > Pager: replay pages into cache + unflushed set
+Pager > Pager: checkpoint() -> writeFully, fsync db, truncate wal
+Pager > Disk: verify fileSize % 4096 == 0 and >= pageCount * 4096
+
+Database > Catalog: new Catalog(pager)
+opt [label: "catalogRoot == 0"] {
+  Catalog > Pager: begin(), BTree.create(), commit()
+}
+Catalog > Catalog: reload() all 704 B definitions into Map
+
+// --- Workflow 2: Query Execution (SELECT / EXPLAIN) ---
+User > Database: execute("SELECT * FROM users WHERE name = 'Ada' AND id > 0")
+Database > Database: parse(sql) -> AST
+Database > Executor: execute(ast)
+Executor > Typecheck: checkSelect(catalog, ast)
+Typecheck --> Executor: BoundSelect (column indices + typed cond)
+Executor > Planner: planQuery(table, where)
+Planner --> Executor: point | index | range | full
+Executor > BTree: get(pk) / scan(lo, hi)
+BTree > Pager: readable(pageNo) (cached or readFully)
+BTree --> Executor: candidate Row buffers
+Executor > Condition: evaluate(fullWhere, row) (hash-collision guard)
+Executor --> User: Result{kind: "rows", columns, rows}
+
+// --- Workflow 3: Atomic Write & Statement Rollback ---
+User > Executor: execute(INSERT / UPDATE / DELETE / DDL)
+alt [label: "autocommit (!inTransaction)"] {
+  Executor > Pager: begin()
+  Executor > BTree: mutate pages (writable saves before-image)
+  alt [label: "statement fails"] {
+    Executor > Pager: rollback() (restore images, drop new pages)
+    Executor > Catalog: reload()
+    Executor --> User: throw error (no trace left)
+  } else [label: "statement succeeds"] {
+    Executor > Pager: commit()
+    Pager > WAL: append(sorted modified + new pages) + fsyncSync
+    opt [label: "pageRecords > 1000"] {
+      Pager > Pager: checkpoint() (errors deferred; tx already durable)
+    }
+    Executor --> User: Result{kind: "done"}
+  }
+} else [label: "inside BEGIN transaction"] {
+  Executor > Pager: beginStatement()
+  alt [label: "statement fails"] {
+    Executor > Pager: rollbackStatement() (only this stmt undone)
+    Executor > Catalog: reload()
+    Executor --> User: throw error (transaction stays open)
+  } else [label: "statement succeeds"] {
+    Executor > Pager: endStatement()
+    Executor --> User: Result{kind: "done"} (uncommitted)
+  }
+}
+
+// --- Workflow 4: Close & Clean Shutdown ---
+User > Database: db.close()
+Database > Pager: close()
+opt [label: "inTransaction"] {
+  Pager > Pager: rollback() (discard uncommitted work)
+}
+Pager > Pager: checkpoint() (write unflushed, fsync db, truncate wal)
+Pager > WAL: close()
+Pager > Disk: closeSync(fd)

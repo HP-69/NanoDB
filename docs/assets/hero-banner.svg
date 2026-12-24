@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="NanoDB — Zero-dependency relational database engine in TypeScript">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="55%" stop-color="#111824"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="18%" cy="30%" r="45%">
+      <stop offset="0%" stop-color="#58a6ff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#58a6ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowGreen" cx="84%" cy="68%" r="42%">
+      <stop offset="0%" stop-color="#3fb950" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#3fb950" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowPurple" cx="55%" cy="18%" r="36%">
+      <stop offset="0%" stop-color="#a371f7" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#a371f7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e6edf3"/>
+      <stop offset="52%" stop-color="#58a6ff"/>
+      <stop offset="100%" stop-color="#3fb950"/>
+    </linearGradient>
+    <linearGradient id="pipeGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#58a6ff"/>
+      <stop offset="50%" stop-color="#a371f7"/>
+      <stop offset="100%" stop-color="#3fb950"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#21262d" stroke-width="0.7" stroke-opacity="0.55"/>
+    </pattern>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <path id="pipeLine" d="M 96 254 L 1104 254"/>
+    <style>
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .pulse { animation: pulse 3.2s ease-in-out infinite; }
+      .pulse2 { animation: pulse 3.2s ease-in-out infinite 1.1s; }
+      .dash { stroke-dasharray: 6 6; animation: dashMove 1.4s linear infinite; }
+      .stage { animation: stageGlow 5.6s ease-in-out infinite; }
+      .s1 { animation-delay: 0s; }
+      .s2 { animation-delay: 0.8s; }
+      .s3 { animation-delay: 1.6s; }
+      .s4 { animation-delay: 2.4s; }
+      .s5 { animation-delay: 3.2s; }
+      .s6 { animation-delay: 4.0s; }
+      .s7 { animation-delay: 4.8s; }
+      @keyframes pulse {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 1; }
+      }
+      @keyframes dashMove {
+        to { stroke-dashoffset: -24; }
+      }
+      @keyframes stageGlow {
+        0%, 14%, 100% { stroke: #30363d; fill: #161b22; }
+        6% { stroke: #58a6ff; fill: #1a2433; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1200" height="320" rx="14" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="14" fill="url(#grid)"/>
+  <rect width="1200" height="320" rx="14" fill="url(#glowBlue)"/>
+  <rect width="1200" height="320" rx="14" fill="url(#glowGreen)"/>
+  <rect width="1200" height="320" rx="14" fill="url(#glowPurple)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="318.5" rx="13.5" fill="none" stroke="#30363d" stroke-width="1.5"/>
+
+  <rect x="34" y="28" width="46" height="46" rx="10" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
+  <ellipse cx="57" cy="41" rx="13" ry="4.5" fill="none" stroke="#58a6ff" stroke-width="1.8"/>
+  <path d="M 44 41 L 44 61 C 44 64 70 64 70 61 L 70 41" fill="none" stroke="#3fb950" stroke-width="1.8"/>
+  <path d="M 44 51 C 44 54 70 54 70 51" fill="none" stroke="#a371f7" stroke-width="1.5"/>
+  <circle cx="66" cy="36" r="3" fill="#3fb950" class="pulse"/>
+
+  <text x="96" y="64" class="sans" font-size="44" font-weight="800" fill="url(#titleGrad)" letter-spacing="-1">NanoDB</text>
+  <rect x="268" y="38" width="76" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+  <text x="306" y="53" class="mono" font-size="11" fill="#58a6ff" text-anchor="middle">v1.0.0</text>
+  <rect x="354" y="38" width="96" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+  <text x="402" y="53" class="mono" font-size="11" fill="#3fb950" text-anchor="middle">MINIDB01</text>
+
+  <text x="96" y="96" class="sans" font-size="17" fill="#c9d1d9">SQLite-style relational database engine in pure TypeScript — B+ trees, query planner, statement rollback, CRC-32 WAL.</text>
+
+  <g class="mono" font-size="11.5">
+    <rect x="96" y="118" width="132" height="28" rx="14" fill="#161b22" stroke="#3fb950" stroke-opacity="0.65"/>
+    <circle cx="112" cy="132" r="3.5" fill="#3fb950" class="pulse"/>
+    <text x="124" y="136" fill="#e6edf3">0 runtime deps</text>
+
+    <rect x="240" y="118" width="118" height="28" rx="14" fill="#161b22" stroke="#58a6ff" stroke-opacity="0.65"/>
+    <text x="299" y="136" fill="#e6edf3" text-anchor="middle">4,096 B pages</text>
+
+    <rect x="370" y="118" width="118" height="28" rx="14" fill="#161b22" stroke="#a371f7" stroke-opacity="0.65"/>
+    <text x="429" y="136" fill="#e6edf3" text-anchor="middle">76 / 76 tests</text>
+
+    <rect x="500" y="118" width="128" height="28" rx="14" fill="#161b22" stroke="#d29922" stroke-opacity="0.65"/>
+    <text x="564" y="136" fill="#e6edf3" text-anchor="middle">522k PK reads/s</text>
+
+    <rect x="640" y="118" width="128" height="28" rx="14" fill="#161b22" stroke="#39c5cf" stroke-opacity="0.65"/>
+    <text x="704" y="136" fill="#e6edf3" text-anchor="middle">1,687x batched</text>
+
+    <rect x="780" y="118" width="124" height="28" rx="14" fill="#161b22" stroke="#f85149" stroke-opacity="0.55"/>
+    <text x="842" y="136" fill="#e6edf3" text-anchor="middle">kill -9 tested</text>
+  </g>
+
+  <g>
+    <rect x="976" y="34" width="188" height="106" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="992" y="56" class="mono" font-size="10.5" fill="#8b949e">ENGINE METRICS</text>
+    <text x="992" y="79" class="mono" font-size="12" fill="#58a6ff">25</text>
+    <text x="1024" y="79" class="sans" font-size="12" fill="#8b949e">src files · 2,507 LOC</text>
+    <text x="992" y="101" class="mono" font-size="12" fill="#3fb950">3</text>
+    <text x="1024" y="101" class="sans" font-size="12" fill="#8b949e">built-ins: fs/rl/zlib</text>
+    <text x="992" y="123" class="mono" font-size="12" fill="#a371f7">16</text>
+    <text x="1024" y="123" class="sans" font-size="12" fill="#8b949e">max cols · 1,354 B row</text>
+  </g>
+
+  <text x="36" y="200" class="mono" font-size="11" fill="#8b949e" letter-spacing="1.2">LIVE QUERY &amp; DURABILITY PIPELINE</text>
+
+  <line x1="96" y1="254" x2="1104" y2="254" stroke="url(#pipeGrad)" stroke-width="2" class="dash" stroke-opacity="0.75"/>
+
+  <circle r="4.5" fill="#58a6ff" filter="url(#softGlow)">
+    <animateMotion dur="3.6s" repeatCount="indefinite" path="M 96 254 L 1104 254"/>
+  </circle>
+  <circle r="3.5" fill="#3fb950" filter="url(#softGlow)">
+    <animateMotion dur="3.6s" begin="1.2s" repeatCount="indefinite" path="M 96 254 L 1104 254"/>
+  </circle>
+  <circle r="3.5" fill="#a371f7" filter="url(#softGlow)">
+    <animateMotion dur="3.6s" begin="2.4s" repeatCount="indefinite" path="M 96 254 L 1104 254"/>
+  </circle>
+
+  <g class="mono" text-anchor="middle">
+    <rect x="34" y="226" width="124" height="56" rx="10" class="stage s1" stroke-width="1.4"/>
+    <text x="96" y="250" font-size="12.5" font-weight="700" fill="#e6edf3">SQL Text</text>
+    <text x="96" y="268" font-size="10" fill="#8b949e">REPL / stdin</text>
+
+    <rect x="190" y="226" width="128" height="56" rx="10" class="stage s2" stroke-width="1.4"/>
+    <text x="254" y="250" font-size="12.5" font-weight="700" fill="#e6edf3">Lexer + AST</text>
+    <text x="254" y="268" font-size="10" fill="#58a6ff">src/sql</text>
+
+    <rect x="350" y="226" width="128" height="56" rx="10" class="stage s3" stroke-width="1.4"/>
+    <text x="414" y="250" font-size="12.5" font-weight="700" fill="#e6edf3">Typecheck</text>
+    <text x="414" y="268" font-size="10" fill="#a371f7">bind &amp; guard</text>
+
+    <rect x="510" y="226" width="136" height="56" rx="10" class="stage s4" stroke-width="1.4"/>
+    <text x="578" y="250" font-size="12.5" font-weight="700" fill="#e6edf3">Planner</text>
+    <text x="578" y="268" font-size="10" fill="#39c5cf">point/idx/rng</text>
+
+    <rect x="678" y="226" width="132" height="56" rx="10" class="stage s5" stroke-width="1.4"/>
+    <text x="744" y="250" font-size="12.5" font-weight="700" fill="#e6edf3">B+ Tree</text>
+    <text x="744" y="268" font-size="10" fill="#d29922">uint64 · 4 KB</text>
+
+    <rect x="842" y="226" width="128" height="56" rx="10" class="stage s6" stroke-width="1.4"/>
+    <text x="906" y="250" font-size="12.5" font-weight="700" fill="#e6edf3">Pager</text>
+    <text x="906" y="268" font-size="10" fill="#3fb950">undo frames</text>
+
+    <rect x="1002" y="226" width="164" height="56" rx="10" class="stage s7" stroke-width="1.4"/>
+    <text x="1084" y="250" font-size="12.5" font-weight="700" fill="#e6edf3">WAL + fsync</text>
+    <text x="1084" y="268" font-size="10" fill="#f85149">CRC-32 · durable</text>
+  </g>
+</svg>

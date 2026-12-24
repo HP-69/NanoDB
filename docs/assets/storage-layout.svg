@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 780" width="1200" height="780" role="img" aria-label="NanoDB exact binary storage, B+ tree, WAL, row, and key layouts">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .scan { animation: scan 4.8s ease-in-out infinite; }
+      @keyframes scan {
+        0%, 100% { opacity: 0.35; }
+        50% { opacity: 1; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1200" height="780" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+
+  <text x="34" y="42" class="sans" font-size="22" font-weight="700" fill="#e6edf3">NanoDB Binary Storage &amp; Record Layouts</text>
+  <text x="34" y="64" class="sans" font-size="13" fill="#8b949e">All multi-byte integers are big-endian (BE) · PAGE_SIZE = 4,096 B · verified byte-for-byte against src/txn, src/storage, src/btree, src/catalog, src/exec</text>
+
+  <g transform="translate(34, 88)">
+    <text x="0" y="16" class="mono" font-size="12" font-weight="700" fill="#58a6ff">1. DATABASE FILE HEADER · PAGE 0 (4,096 bytes) — src/storage/pager.ts</text>
+    <rect x="0" y="26" width="1132" height="58" rx="8" fill="#161b22" stroke="#30363d"/>
+    <rect x="8" y="34" width="230" height="42" rx="5" fill="#172433" stroke="#58a6ff"/>
+    <text x="123" y="52" class="mono" font-size="11.5" font-weight="700" fill="#e6edf3" text-anchor="middle">magic: "MINIDB01"</text>
+    <text x="123" y="68" class="mono" font-size="10" fill="#58a6ff" text-anchor="middle">offset 0..7 (8 B latin1)</text>
+
+    <rect x="244" y="34" width="180" height="42" rx="5" fill="#1b2621" stroke="#3fb950"/>
+    <text x="334" y="52" class="mono" font-size="11.5" font-weight="700" fill="#e6edf3" text-anchor="middle">page_size = 4096</text>
+    <text x="334" y="68" class="mono" font-size="10" fill="#3fb950" text-anchor="middle">8..11 (uint32 BE)</text>
+
+    <rect x="430" y="34" width="180" height="42" rx="5" fill="#231f2e" stroke="#a371f7"/>
+    <text x="520" y="52" class="mono" font-size="11.5" font-weight="700" fill="#e6edf3" text-anchor="middle">page_count</text>
+    <text x="520" y="68" class="mono" font-size="10" fill="#a371f7" text-anchor="middle">12..15 (uint32 BE, init 1)</text>
+
+    <rect x="616" y="34" width="194" height="42" rx="5" fill="#2b2416" stroke="#d29922"/>
+    <text x="713" y="52" class="mono" font-size="11.5" font-weight="700" fill="#e6edf3" text-anchor="middle">catalog_root</text>
+    <text x="713" y="68" class="mono" font-size="10" fill="#d29922" text-anchor="middle">16..19 (uint32 BE, init 0)</text>
+
+    <rect x="816" y="34" width="308" height="42" rx="5" fill="#0d1117" stroke="#30363d" stroke-dasharray="4 3"/>
+    <text x="970" y="52" class="mono" font-size="11" fill="#8b949e" text-anchor="middle">zero-filled reserved space</text>
+    <text x="970" y="68" class="mono" font-size="10" fill="#8b949e" text-anchor="middle">offset 20..4095 (4,076 B)</text>
+  </g>
+
+  <g transform="translate(34, 192)">
+    <text x="0" y="16" class="mono" font-size="12" font-weight="700" fill="#3fb950">2. B+ TREE PAGE LAYOUT (4,096 bytes) — src/btree/node.ts</text>
+    <rect x="0" y="26" width="1132" height="118" rx="8" fill="#161b22" stroke="#30363d"/>
+
+    <text x="12" y="45" class="mono" font-size="10.5" fill="#8b949e">COMMON 10-BYTE NODE HEADER</text>
+    <rect x="12" y="52" width="128" height="36" rx="5" fill="#172433" stroke="#58a6ff"/>
+    <text x="76" y="67" class="mono" font-size="10.5" fill="#e6edf3" text-anchor="middle">type (1 B)</text>
+    <text x="76" y="81" class="mono" font-size="9.5" fill="#58a6ff" text-anchor="middle">0: 1=LEAF, 2=INT</text>
+
+    <rect x="146" y="52" width="128" height="36" rx="5" fill="#172433" stroke="#58a6ff"/>
+    <text x="210" y="67" class="mono" font-size="10.5" fill="#e6edf3" text-anchor="middle">is_root (1 B)</text>
+    <text x="210" y="81" class="mono" font-size="9.5" fill="#58a6ff" text-anchor="middle">1: 0 or 1</text>
+
+    <rect x="280" y="52" width="180" height="36" rx="5" fill="#231f2e" stroke="#a371f7"/>
+    <text x="370" y="67" class="mono" font-size="10.5" fill="#e6edf3" text-anchor="middle">cell_count (4 B BE)</text>
+    <text x="370" y="81" class="mono" font-size="9.5" fill="#a371f7" text-anchor="middle">offset 2..5 (uint32)</text>
+
+    <rect x="466" y="52" width="236" height="36" rx="5" fill="#2b2416" stroke="#d29922"/>
+    <text x="584" y="67" class="mono" font-size="10.5" fill="#e6edf3" text-anchor="middle">link (4 B BE)</text>
+    <text x="584" y="81" class="mono" font-size="9.5" fill="#d29922" text-anchor="middle">6..9: next_leaf | right_child</text>
+
+    <rect x="712" y="52" width="408" height="36" rx="5" fill="#1b2621" stroke="#3fb950"/>
+    <text x="916" y="67" class="mono" font-size="10.5" fill="#e6edf3" text-anchor="middle">cells[] · 4,086 usable bytes (offset 10..4095)</text>
+    <text x="916" y="81" class="mono" font-size="9.5" fill="#3fb950" text-anchor="middle">zero-filled tail after last cell</text>
+
+    <text x="12" y="109" class="mono" font-size="10.5" fill="#c9d1d9">LEAF cell: <tspan fill="#58a6ff">[uint64 BE key: 8 B]</tspan><tspan fill="#3fb950">[value: V B]</tspan> · cap = ⌊4086/(8+V)⌋ (index V=0 → <tspan fill="#3fb950">510</tspan>, catalog V=704 → <tspan fill="#d29922">5</tspan>, max row V=1354 → <tspan fill="#f85149">3</tspan>)</text>
+    <text x="12" y="128" class="mono" font-size="10.5" fill="#c9d1d9">INTERNAL cell: <tspan fill="#d29922">[uint32 BE left_child: 4 B]</tspan><tspan fill="#a371f7">[uint64 BE upper_key: 8 B]</tspan> = 12 B · INTERNAL_CAPACITY = ⌊4086/12⌋ = <tspan fill="#a371f7">340 keys</tspan> (341 children)</text>
+  </g>
+
+  <g transform="translate(34, 356)">
+    <text x="0" y="16" class="mono" font-size="12" font-weight="700" fill="#f85149">3. WRITE-AHEAD LOG (&lt;name&gt;.db-wal) — src/txn/wal.ts</text>
+    <rect x="0" y="26" width="1132" height="104" rx="8" fill="#161b22" stroke="#30363d"/>
+
+    <rect x="12" y="38" width="186" height="58" rx="6" fill="#172433" stroke="#58a6ff"/>
+    <text x="105" y="56" class="mono" font-size="11.5" font-weight="700" fill="#58a6ff" text-anchor="middle">BEGIN (9 B)</text>
+    <text x="105" y="72" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">type=1 (1B) | txid (8B)</text>
+    <text x="105" y="86" class="mono" font-size="9.5" fill="#8b949e" text-anchor="middle">RECORD_BEGIN</text>
+
+    <rect x="208" y="38" width="528" height="58" rx="6" fill="#1b2621" stroke="#3fb950"/>
+    <text x="472" y="56" class="mono" font-size="11.5" font-weight="700" fill="#3fb950" text-anchor="middle">N × PAGE (4,109 B each · sorted by pageNo + newly allocated)</text>
+    <text x="472" y="72" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">type=2 (1B) | txid (8B) | pageNo (4B BE) | full page data (4,096 B)</text>
+    <text x="472" y="86" class="mono" font-size="9.5" fill="#8b949e" text-anchor="middle">RECORD_PAGE · full after-image · checkpoint triggered when pageRecords &gt; 1000</text>
+
+    <rect x="746" y="38" width="374" height="58" rx="6" fill="#2b1b1e" stroke="#f85149"/>
+    <text x="933" y="56" class="mono" font-size="11.5" font-weight="700" fill="#f85149" text-anchor="middle">COMMIT (13 B)</text>
+    <text x="933" y="72" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">type=3 (1B) | txid (8B) | crc32 (4B BE)</text>
+    <text x="933" y="86" class="mono" font-size="9.5" fill="#f85149" text-anchor="middle">zlib.crc32(BEGIN .. COMMIT.txid)</text>
+
+    <line x1="12" y1="112" x2="948" y2="112" stroke="#f85149" stroke-width="1.6" stroke-dasharray="5 3" class="scan"/>
+    <text x="12" y="123" class="mono" font-size="9.8" fill="#8b949e">CRC-32 coverage spans from BEGIN byte 0 through COMMIT txid (excludes trailing 4-byte checksum field) · parseWal() stops at first torn/bad tx</text>
+  </g>
+
+  <g transform="translate(34, 506)">
+    <text x="0" y="16" class="mono" font-size="12" font-weight="700" fill="#d29922">4. CATALOG ROW (fixed 704 bytes, leaf cap = 5) — src/catalog/codec.ts</text>
+    <rect x="0" y="26" width="1132" height="108" rx="8" fill="#161b22" stroke="#30363d"/>
+
+    <rect x="12" y="36" width="90" height="36" rx="5" fill="#2b2416" stroke="#d29922"/>
+    <text x="57" y="52" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">kind (1B)</text>
+    <text x="57" y="65" class="mono" font-size="9" fill="#d29922" text-anchor="middle">1=TBL 2=IDX</text>
+
+    <rect x="108" y="36" width="102" height="36" rx="5" fill="#172433" stroke="#58a6ff"/>
+    <text x="159" y="52" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">nameLen</text>
+    <text x="159" y="65" class="mono" font-size="9" fill="#58a6ff" text-anchor="middle">offset 1 (1B)</text>
+
+    <rect x="216" y="36" width="212" height="36" rx="5" fill="#172433" stroke="#58a6ff"/>
+    <text x="322" y="52" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">name UTF-8 (64 B)</text>
+    <text x="322" y="65" class="mono" font-size="9" fill="#58a6ff" text-anchor="middle">offset 2..65</text>
+
+    <rect x="434" y="36" width="124" height="36" rx="5" fill="#231f2e" stroke="#a371f7"/>
+    <text x="496" y="52" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">root (4B BE)</text>
+    <text x="496" y="65" class="mono" font-size="9" fill="#a371f7" text-anchor="middle">offset 66..69</text>
+
+    <rect x="564" y="36" width="556" height="36" rx="5" fill="#1b2621" stroke="#3fb950"/>
+    <text x="842" y="52" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">TABLE (680 B used): colCount(1) | pkPos(1) | 16 × col[len(1)+name(32)+type(1)+size(4)]</text>
+    <text x="842" y="65" class="mono" font-size="9" fill="#3fb950" text-anchor="middle">offset 70..703 (padded to 704 B) · each column descriptor = 38 bytes</text>
+
+    <rect x="564" y="82" width="248" height="36" rx="5" fill="#142326" stroke="#39c5cf"/>
+    <text x="688" y="98" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">INDEX (75 B used): tableId (4B BE)</text>
+    <text x="688" y="111" class="mono" font-size="9" fill="#39c5cf" text-anchor="middle">offset 70..73</text>
+
+    <rect x="818" y="82" width="134" height="36" rx="5" fill="#142326" stroke="#39c5cf"/>
+    <text x="885" y="98" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">colPos (1B)</text>
+    <text x="885" y="111" class="mono" font-size="9" fill="#39c5cf" text-anchor="middle">offset 74</text>
+
+    <rect x="958" y="82" width="162" height="36" rx="5" fill="#0d1117" stroke="#30363d" stroke-dasharray="4 3"/>
+    <text x="1039" y="104" class="mono" font-size="10" fill="#8b949e" text-anchor="middle">padding (629 B)</text>
+  </g>
+
+  <g transform="translate(34, 656)">
+    <text x="0" y="14" class="mono" font-size="12" font-weight="700" fill="#a371f7">5. TABLE ROW ENCODING (src/exec/row.ts) &amp; 64-BIT B+ TREE KEYS (src/btree/keys.ts)</text>
+
+    <rect x="0" y="24" width="548" height="78" rx="8" fill="#161b22" stroke="#30363d"/>
+    <text x="14" y="42" class="mono" font-size="10.5" fill="#c9d1d9">FIXED-SIZE DATA ROW (max 1,354 B, ≤ 16 columns, no NULL)</text>
+    <rect x="14" y="50" width="146" height="38" rx="5" fill="#172433" stroke="#58a6ff"/>
+    <text x="87" y="66" class="mono" font-size="10.5" fill="#e6edf3" text-anchor="middle">INT → 4 bytes</text>
+    <text x="87" y="80" class="mono" font-size="9.5" fill="#58a6ff" text-anchor="middle">int32 BE</text>
+    <rect x="168" y="50" width="366" height="38" rx="5" fill="#1b2621" stroke="#3fb950"/>
+    <text x="351" y="66" class="mono" font-size="10.5" fill="#e6edf3" text-anchor="middle">TEXT(n) → [uint32 BE len: 4 B] [UTF-8 bytes: n B]</text>
+    <text x="351" y="80" class="mono" font-size="9.5" fill="#3fb950" text-anchor="middle">fixed slot = 4 + n bytes (zero-padded tail)</text>
+
+    <rect x="568" y="24" width="564" height="78" rx="8" fill="#161b22" stroke="#30363d"/>
+    <text x="582" y="42" class="mono" font-size="10.5" fill="#c9d1d9">ORDER-PRESERVING UINT64 BE KEYS</text>
+    <rect x="582" y="50" width="266" height="38" rx="5" fill="#231f2e" stroke="#a371f7"/>
+    <text x="715" y="66" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">tableKey: 0x00000000 | (pk ^ 0x80000000)</text>
+    <text x="715" y="80" class="mono" font-size="9" fill="#a371f7" text-anchor="middle">INT_MIN → 0x00000000 · 0 → 0x80000000</text>
+    <rect x="856" y="50" width="262" height="38" rx="5" fill="#142326" stroke="#39c5cf"/>
+    <text x="987" y="66" class="mono" font-size="10" fill="#e6edf3" text-anchor="middle">indexKey: (colKey&lt;&lt;32) | encodeInt(pk)</text>
+    <text x="987" y="80" class="mono" font-size="9" fill="#39c5cf" text-anchor="middle">INT: sign-flip · TEXT: FNV-1a 32-bit</text>
+  </g>
+</svg>

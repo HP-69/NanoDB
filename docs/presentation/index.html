@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NanoDB — Interactive Architecture &amp; Workflow Explorer</title>
+<style>
+  :root {
+    --bg: #070b12;
+    --panel: rgba(18, 24, 34, 0.78);
+    --panel-solid: #111722;
+    --border: rgba(99, 125, 160, 0.24);
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --blue: #58a6ff;
+    --green: #3fb950;
+    --purple: #a371f7;
+    --amber: #d29922;
+    --cyan: #39c5cf;
+    --red: #f85149;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+  #bg-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  .orb { position: fixed; border-radius: 50%; filter: blur(90px); opacity: 0.22; pointer-events: none; z-index: 0; animation: drift 16s ease-in-out infinite alternate; }
+  .orb1 { width: 420px; height: 420px; background: var(--blue); top: -120px; left: -100px; }
+  .orb2 { width: 380px; height: 380px; background: var(--green); bottom: -120px; right: -80px; animation-delay: -6s; }
+  .orb3 { width: 320px; height: 320px; background: var(--purple); top: 38%; left: 48%; animation-delay: -11s; opacity: 0.14; }
+  @keyframes drift { from { transform: translate(0,0) scale(1); } to { transform: translate(35px, -28px) scale(1.08); } }
+
+  .app { position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; }
+  header.topbar {
+    display: flex; align-items: center; gap: 12px; padding: 10px 20px;
+    background: rgba(10, 14, 22, 0.78); backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .brand { font-weight: 800; font-size: 15px; letter-spacing: -0.3px; display: flex; align-items: center; gap: 8px; }
+  .brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .brand .tag { font-family: var(--mono); font-size: 10px; color: var(--blue); border: 1px solid rgba(88,166,255,0.35); padding: 2px 7px; border-radius: 99px; }
+  nav.tabs { display: flex; gap: 4px; overflow-x: auto; flex: 1; padding: 0 6px; scrollbar-width: none; }
+  nav.tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    background: transparent; color: var(--muted); border: 1px solid transparent; border-radius: 8px;
+    padding: 5px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; transition: all 0.18s;
+  }
+  .tab:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+  .tab.active { color: var(--text); background: rgba(88,166,255,0.14); border-color: rgba(88,166,255,0.4); }
+  .controls { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+  .btn {
+    background: rgba(255,255,255,0.05); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer; transition: all 0.15s; font-family: var(--sans);
+  }
+  .btn:hover { background: rgba(88,166,255,0.16); border-color: rgba(88,166,255,0.45); }
+  .btn.active { background: rgba(63,185,80,0.2); border-color: var(--green); color: #fff; }
+  .btn.primary { background: rgba(88,166,255,0.22); border-color: var(--blue); }
+  .btn.danger { background: rgba(248,81,73,0.18); border-color: var(--red); }
+  .btn.warn { background: rgba(210,153,34,0.18); border-color: var(--amber); }
+
+  .progress { height: 2px; background: rgba(255,255,255,0.06); flex-shrink: 0; }
+  .progress-bar { height: 100%; background: linear-gradient(90deg, var(--blue), var(--purple), var(--green)); width: 12.5%; transition: width 0.35s ease; }
+
+  main.stage { flex: 1; position: relative; overflow: hidden; }
+  .slide {
+    position: absolute; inset: 0; padding: 24px 32px 20px; overflow-y: auto;
+    opacity: 0; pointer-events: none; transform: translateY(16px) scale(0.99);
+    transition: opacity 0.32s ease, transform 0.32s ease;
+    display: flex; flex-direction: column; gap: 16px; max-width: 1320px; margin: 0 auto;
+  }
+  .slide.active { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
+  .slide-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .kicker { font-family: var(--mono); font-size: 11px; color: var(--blue); text-transform: uppercase; letter-spacing: 1.4px; margin-bottom: 4px; }
+  h1 { font-size: clamp(28px, 4vw, 46px); font-weight: 800; letter-spacing: -1px; background: linear-gradient(90deg, #fff, var(--blue), var(--green)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; }
+  p.lead { color: var(--muted); font-size: 14px; line-height: 1.5; max-width: 820px; }
+
+  .card {
+    background: var(--panel); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .grid-6 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .slide { padding: 16px; } }
+
+  .kpi { text-align: left; }
+  .kpi .val { font-family: var(--mono); font-size: 26px; font-weight: 800; color: #fff; }
+  .kpi .lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .pipeline { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 14px 4px; }
+  .pipe-node {
+    flex: 1; min-width: 102px; background: rgba(13,17,23,0.9); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 10px; text-align: center; transition: all 0.25s;
+  }
+  .pipe-node.lit { border-color: var(--blue); box-shadow: 0 0 18px rgba(88,166,255,0.28); transform: translateY(-2px); }
+  .pipe-node .n { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--text); }
+  .pipe-node .s { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 4px; }
+  .pipe-arrow { color: var(--blue); font-family: var(--mono); font-size: 14px; opacity: 0.65; }
+
+  .arch-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
+  @media (max-width: 920px) { .arch-grid { grid-template-columns: 1fr; } }
+  .layer-btn {
+    width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    background: rgba(13,17,23,0.8); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 14px; color: var(--text); cursor: pointer; text-align: left; transition: all 0.18s; margin-bottom: 8px;
+  }
+  .layer-btn:hover { border-color: var(--blue); }
+  .layer-btn.selected { border-color: var(--cyan); background: rgba(57,197,207,0.12); box-shadow: 0 0 16px rgba(57,197,207,0.18); }
+  .layer-btn.dep { border-color: var(--green); background: rgba(63,185,80,0.10); }
+  .layer-btn.caller { border-color: var(--purple); background: rgba(163,113,247,0.10); }
+  .layer-btn.dim { opacity: 0.42; }
+  .badge { font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.blue { color: var(--blue); border-color: rgba(88,166,255,0.4); }
+  .badge.green { color: var(--green); border-color: rgba(63,185,80,0.4); }
+  .badge.purple { color: var(--purple); border-color: rgba(163,113,247,0.4); }
+  .badge.amber { color: var(--amber); border-color: rgba(210,153,34,0.4); }
+  .badge.red { color: var(--red); border-color: rgba(248,81,73,0.4); }
+
+  input[type="text"], input[type="number"], select, textarea {
+    background: #0d1117; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-family: var(--mono); font-size: 12.5px; outline: none;
+  }
+  input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--blue); }
+  input[type="range"] { width: 100%; accent-color: var(--blue); }
+  .row-flex { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .mono { font-family: var(--mono); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+
+  .explain-box {
+    font-family: var(--mono); font-size: 13px; padding: 12px 14px; border-radius: 10px;
+    background: #0a0f16; border: 1px solid rgba(63,185,80,0.4); color: var(--green);
+  }
+  .tree-nodes { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; margin-top: 8px; }
+  .leaf-box {
+    min-width: 110px; background: #0d1117; border: 1px solid var(--green); border-radius: 10px; padding: 8px;
+  }
+  .leaf-box .hdr { font-family: var(--mono); font-size: 10px; color: var(--green); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .leaf-box .keys { display: flex; gap: 4px; flex-wrap: wrap; }
+  .key-pill { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 5px; background: rgba(88,166,255,0.16); border: 1px solid rgba(88,166,255,0.35); }
+  .sep-box { font-family: var(--mono); font-size: 11px; padding: 6px 10px; border-radius: 8px; background: rgba(163,113,247,0.14); border: 1px solid rgba(163,113,247,0.45); display: inline-flex; gap: 8px; align-items: center; }
+
+  .wal-strip { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .wal-tx {
+    flex: 1; min-width: 190px; border-radius: 10px; padding: 10px;
+    background: #0d1117; border: 1px solid var(--border); transition: all 0.2s;
+  }
+  .wal-tx.ok { border-color: var(--green); background: rgba(63,185,80,0.08); }
+  .wal-tx.bad { border-color: var(--red); background: rgba(248,81,73,0.10); }
+  .wal-tx.lost { border-color: var(--amber); opacity: 0.55; background: rgba(210,153,34,0.06); }
+  .wal-bytes { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+  .wal-seg { font-family: var(--mono); font-size: 10px; padding: 3px 6px; border-radius: 4px; border: 1px solid var(--border); background: #161b22; }
+  .wal-seg.corrupt { background: rgba(248,81,73,0.35); border-color: var(--red); color: #fff; }
+  .wal-seg.trunc { opacity: 0.25; text-decoration: line-through; }
+
+  .bar-row { display: grid; grid-template-columns: 185px 1fr 125px; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 12px; }
+  .bar-track { height: 18px; background: #0d1117; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
+  .bar-fill { height: 100%; border-radius: 5px; transition: width 0.45s cubic-bezier(.22,1,.36,1); }
+
+  .hex-dump {
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.65; background: #0a0f16;
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+  }
+  .log-box {
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.55; background: #0a0f16;
+    border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; max-height: 170px; overflow-y: auto;
+  }
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 20px;
+    border-top: 1px solid var(--border); background: rgba(10,14,22,0.75); font-size: 12px; color: var(--muted); flex-shrink: 0;
+  }
+  kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); background: #0d1117; }
+</style>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+<div class="orb orb3"></div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span> NanoDB <span class="tag">MINIDB01</span></div>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="controls">
+      <button class="btn" id="btn-prev" title="Previous (ArrowLeft)">&larr;</button>
+      <button class="btn" id="btn-next" title="Next (ArrowRight)">&rarr;</button>
+      <button class="btn" id="btn-tour" title="Auto-tour (Space)">Tour</button>
+      <button class="btn" id="btn-fs" title="Fullscreen (F)">Fullscreen</button>
+    </div>
+  </header>
+  <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+
+  <main class="stage">
+    <!-- SLIDE 1: OVERVIEW HERO -->
+    <section class="slide active" data-title="Overview">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Slide 1 of 8 · SQLite-Style Relational Engine in TypeScript</div>
+          <h1>NanoDB</h1>
+          <p class="lead">Single-file relational database built from scratch with zero runtime dependencies. Fixed 4,096-byte pages, order-preserving B+ trees, query planning, per-statement undo frames, and a CRC-32 write-ahead log.</p>
+        </div>
+        <div class="row-flex">
+          <span class="badge green">Node &ge;22.2.0</span>
+          <span class="badge blue">TypeScript 7.1</span>
+          <span class="badge purple">3 built-ins: fs · readline · zlib</span>
+        </div>
+      </div>
+
+      <div class="grid-6">
+        <div class="card kpi"><div class="val" data-target="0" style="color:var(--green)">0</div><div class="lbl">Runtime dependencies</div></div>
+        <div class="card kpi"><div class="val" data-target="4096" style="color:var(--blue)">0</div><div class="lbl">Page size (bytes)</div></div>
+        <div class="card kpi"><div class="val" data-target="76" data-suffix="/76" style="color:var(--purple)">0</div><div class="lbl">Passing tests (4.1 s)</div></div>
+        <div class="card kpi"><div class="val" data-target="522787" data-suffix="/s" style="color:var(--cyan)">0</div><div class="lbl">PK lookups (100k rows)</div></div>
+        <div class="card kpi"><div class="val" data-target="1687" data-suffix="x" style="color:var(--amber)">0</div><div class="lbl">Batch vs auto-commit</div></div>
+        <div class="card kpi"><div class="val" data-target="2507" style="color:var(--text)">0</div><div class="lbl">Source lines (25 files)</div></div>
+      </div>
+
+      <div class="card">
+        <div class="row-flex" style="justify-content:space-between;margin-bottom:4px">
+          <span class="mono small" style="color:var(--blue)">LIVE STATEMENT &amp; DURABILITY PIPELINE</span>
+          <span class="mono small muted" id="pipe-status">Stage: SQL Text</span>
+        </div>
+        <div class="pipeline" id="hero-pipeline">
+          <div class="pipe-node lit"><div class="n">SQL Text</div><div class="s">src/index.ts</div></div>
+          <span class="pipe-arrow">&rarr;</span>
+          <div class="pipe-node"><div class="n">Lexer + LL(1)</div><div class="s">src/sql</div></div>
+          <span class="pipe-arrow">&rarr;</span>
+          <div class="pipe-node"><div class="n">Typecheck</div><div class="s">typecheck.ts</div></div>
+          <span class="pipe-arrow">&rarr;</span>
+          <div class="pipe-node"><div class="n">Planner</div><div class="s">planner.ts</div></div>
+          <span class="pipe-arrow">&rarr;</span>
+          <div class="pipe-node"><div class="n">B+ Tree</div><div class="s">uint64 BE</div></div>
+          <span class="pipe-arrow">&rarr;</span>
+          <div class="pipe-node"><div class="n">Pager</div><div class="s">undo frames</div></div>
+          <span class="pipe-arrow">&rarr;</span>
+          <div class="pipe-node"><div class="n">WAL + fsync</div><div class="s">CRC-32</div></div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card"><div class="badge blue" style="margin-bottom:8px">Statement Atomicity</div><p class="small muted">A failed statement inside <span class="mono">BEGIN</span> undoes only itself via a nested undo frame. The transaction stays open, matching SQLite semantics.</p></div>
+        <div class="card"><div class="badge green" style="margin-bottom:8px">Collision-Safe Indexes</div><p class="small muted"><span class="mono">TEXT</span> indexes hash values with 32-bit FNV-1a. Plans yield candidates only; the executor re-checks the full <span class="mono">WHERE</span> clause on every row.</p></div>
+        <div class="card"><div class="badge red" style="margin-bottom:8px">Verified Recovery</div><p class="small muted">Tested by truncating or flipping bits at every byte offset of the WAL, crashing every checkpoint write, and killing a writer with <span class="mono">SIGKILL</span>.</p></div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: ARCHITECTURE EXPLORER -->
+    <section class="slide" data-title="Architecture">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Slide 2 of 8 · Enforced by test/architecture.test.ts</div>
+          <h2>Interactive Architecture Explorer</h2>
+          <p class="lead">Click any layer to spotlight its <span style="color:var(--green)">allowed dependencies</span>, <span style="color:var(--purple)">callers</span>, Node built-in usage, and source files.</p>
+        </div>
+        <div class="row-flex small">
+          <span class="badge blue">Selected</span>
+          <span class="badge green">Imports</span>
+          <span class="badge purple">Imported by</span>
+        </div>
+      </div>
+      <div class="arch-grid">
+        <div class="card" id="arch-list"></div>
+        <div class="card" id="arch-detail"></div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: QUERY PLANNER SIMULATOR -->
+    <section class="slide" data-title="Planner">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Slide 3 of 8 · Exact planner.ts Logic</div>
+          <h2>Query Planner Simulator</h2>
+          <p class="lead">Table <span class="mono">users (id INT PRIMARY KEY, name TEXT(32), age INT)</span>. Type a <span class="mono">WHERE</span> clause or pick a preset and toggle secondary indexes to see how <span class="mono">planQuery()</span> chooses <span class="mono">point &rarr; index &rarr; range &rarr; full</span>.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row-flex" style="margin-bottom:10px">
+          <span class="mono small muted">WHERE</span>
+          <input type="text" id="plan-input" value="name = 'Ada' AND id > 0" style="flex:1;min-width:240px">
+          <button class="btn" id="toggle-idx-name">Index: name (ON)</button>
+          <button class="btn" id="toggle-idx-age">Index: age (OFF)</button>
+        </div>
+        <div class="row-flex" id="plan-presets">
+          <button class="btn" data-w="id = 42">id = 42</button>
+          <button class="btn" data-w="name = 'Ada' AND id > 0">name = 'Ada' AND id &gt; 0</button>
+          <button class="btn" data-w="10 <= id AND id < 50">10 &lt;= id AND id &lt; 50</button>
+          <button class="btn" data-w="name = 'Ada' OR age = 36">name = 'Ada' OR age = 36</button>
+          <button class="btn" data-w="NOT id = 5">NOT id = 5</button>
+          <button class="btn" data-w="age = 36 AND name = 'Ada'">age = 36 AND name = 'Ada'</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="kicker">EXPLAIN OUTPUT</div>
+          <div class="explain-box" id="plan-output"></div>
+          <div id="plan-note" class="small muted" style="margin-top:10px;line-height:1.5"></div>
+        </div>
+        <div class="card">
+          <div class="kicker">TOP-LEVEL REQUIRED TERMS (requiredTerms)</div>
+          <div id="plan-terms" class="small mono" style="line-height:1.7"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: B+ TREE CAPACITY & SPLIT SIMULATOR -->
+    <section class="slide" data-title="B+ Tree">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Slide 4 of 8 · Exact node.ts &amp; btree.ts Split Math</div>
+          <h2>B+ Tree Capacity &amp; Leaf Split Lab</h2>
+          <p class="lead">Adjust row value size to inspect exact page capacity (<span class="mono">4,096 - 10 = 4,086 B</span> usable) and insert keys into a mini leaf-splitting tree using <span class="mono">keep = ceil((cap + 1) / 2)</span>.</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="row-flex" style="justify-content:space-between;margin-bottom:6px">
+            <span class="mono small">Row Value Size (V): <strong id="row-v-label" style="color:var(--blue)">36 B</strong></span>
+            <span class="mono small muted">Range: 0 B (index) to 1,354 B (MAX_ROW_SIZE)</span>
+          </div>
+          <input type="range" id="row-v-slider" min="0" max="1354" value="36">
+          <div class="grid-3" style="margin-top:14px">
+            <div class="card" style="padding:10px"><div class="mono" style="font-size:20px;color:var(--green)" id="cap-leaf">92</div><div class="small muted">Leaf cap (keys/page)</div></div>
+            <div class="card" style="padding:10px"><div class="mono" style="font-size:20px;color:var(--purple)">340</div><div class="small muted">Internal keys (341 ch)</div></div>
+            <div class="card" style="padding:10px"><div class="mono" style="font-size:20px;color:var(--amber)" id="cap-cell">44 B</div><div class="small muted">Cell size (8 + V)</div></div>
+          </div>
+          <div class="row-flex" style="margin-top:10px">
+            <button class="btn" data-v="0">Index (0 B &rarr; 510)</button>
+            <button class="btn" data-v="704">Catalog (704 B &rarr; 5)</button>
+            <button class="btn" data-v="1354">Max Row (1,354 B &rarr; 3)</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row-flex" style="justify-content:space-between;margin-bottom:8px">
+            <span class="mono small" style="color:var(--green)">MINI TREE (demo leafCapacity = 4)</span>
+            <div class="row-flex">
+              <button class="btn primary" id="bt-insert-next">+ Insert Next</button>
+              <button class="btn" id="bt-insert-rand">+ Random</button>
+              <button class="btn" id="bt-reset">Reset</button>
+            </div>
+          </div>
+          <div id="bt-root" style="margin-bottom:8px"></div>
+          <div id="bt-leaves" class="tree-nodes"></div>
+          <div id="bt-msg" class="small mono muted" style="margin-top:10px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: TRANSACTION & STATEMENT ROLLBACK -->
+    <section class="slide" data-title="Transactions">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Slide 5 of 8 · Two-Level Undo Frames (pager.ts)</div>
+          <h2>Transaction &amp; Statement Rollback</h2>
+          <p class="lead">Simulate <span class="mono">transaction</span> vs <span class="mono">statement</span> undo frames. Notice how a failed write inside <span class="mono">BEGIN</span> discards only that statement while a failed <span class="mono">COMMIT</span> rolls back everything.</p>
+        </div>
+        <span class="badge blue" id="tx-prompt">Prompt: nanodb&gt;</span>
+      </div>
+      <div class="card">
+        <div class="row-flex">
+          <button class="btn primary" id="tx-begin">BEGIN</button>
+          <button class="btn" id="tx-insert">INSERT row</button>
+          <button class="btn" id="tx-update">UPDATE row</button>
+          <button class="btn warn" id="tx-fail-stmt">Fail Statement</button>
+          <button class="btn active" id="tx-commit">COMMIT</button>
+          <button class="btn danger" id="tx-fail-commit">Fail COMMIT (disk full)</button>
+          <button class="btn danger" id="tx-rollback">ROLLBACK</button>
+          <button class="btn" id="tx-reset">Reset</button>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="card"><div class="kicker">Durable State (Disk / WAL)</div><div id="tx-durable" class="mono small"></div></div>
+        <div class="card"><div class="kicker">In-Memory Page Cache</div><div id="tx-cache" class="mono small"></div></div>
+        <div class="card"><div class="kicker">Active Undo Frames</div><div id="tx-frames" class="mono small"></div></div>
+      </div>
+      <div class="card"><div class="kicker">Event Log</div><div class="log-box" id="tx-log"></div></div>
+    </section>
+
+    <!-- SLIDE 6: WAL CRASH RECOVERY & FAULT INJECTION -->
+    <section class="slide" data-title="WAL Recovery">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Slide 6 of 8 · parseWal() &amp; Checkpoint fsync Order</div>
+          <h2>WAL Crash Recovery Simulator</h2>
+          <p class="lead">Inject truncation or a single bit flip into any transaction frame, then inspect which commits survive recovery. <span class="mono">parseWal()</span> stops at the <strong>first</strong> torn or bad CRC-32 transaction.</p>
+        </div>
+        <div class="row-flex">
+          <button class="btn" id="wal-clean">Clean Log</button>
+          <button class="btn warn" id="wal-trunc-2">Truncate TX 2</button>
+          <button class="btn danger" id="wal-flip-1">Flip Bit in TX 1</button>
+          <button class="btn danger" id="wal-flip-2-crc">Bad CRC in TX 2</button>
+          <button class="btn primary" id="wal-ckpt">Crash Mid-Checkpoint</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="wal-strip" id="wal-strip"></div>
+        <div id="wal-summary" class="explain-box" style="margin-top:10px"></div>
+      </div>
+      <div class="grid-2">
+        <div class="card"><div class="kicker">Checkpoint Ordering Invariant</div><p class="small muted" style="line-height:1.55">1. Write sorted <span class="mono">unflushed</span> pages to <span class="mono">&lt;name&gt;.db</span><br>2. <span class="mono">fs.fsyncSync(dbFd)</span> — <em>must complete before step 3</em><br>3. <span class="mono">fs.ftruncateSync(walFd, 0)</span> + <span class="mono">fs.fsyncSync(walFd)</span><br>Crashing at any write leaves the intact WAL available to replay cleanly on reopen.</p></div>
+        <div class="card"><div class="kicker">Failed Append Protection</div><p class="small muted" style="line-height:1.55">If <span class="mono">wal.append()</span> fails mid-write, NanoDB truncates the WAL back to <span class="mono">this.size</span> and fsyncs so a torn record can never hide future commits. If that truncate also fails, <span class="mono">this.broken = true</span> refuses further writes.</p></div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: BENCHMARKS -->
+    <section class="slide" data-title="Benchmarks">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Slide 7 of 8 · Verified on Node v26.13.0 · Darwin arm64 · Apple M5</div>
+          <h2>Real Performance Lab</h2>
+          <p class="lead">Measured directly via <span class="mono">npm run bench</span> (<span class="mono">bench/bench.ts</span>) over 100,000 rows (1,000 groups, 100 matches/lookup).</p>
+        </div>
+        <div class="row-flex">
+          <button class="btn active" id="bench-log">Log Scale</button>
+          <button class="btn" id="bench-lin">Linear Scale</button>
+        </div>
+      </div>
+      <div class="card" id="bench-chart"></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="kicker">Why Batching Is 1,687&times; Faster</div>
+          <p class="small muted" style="line-height:1.55">Each auto-committed <span class="mono">INSERT</span> pays a full <span class="mono">wal.append()</span> + <span class="mono">fs.fsyncSync()</span> (<span class="mono">3.8578 ms</span>, ~259/s). Wrapping 100,000 inserts in <span class="mono">BEGIN ... COMMIT</span> amortizes the fsync across the whole batch (<span class="mono">0.0021 ms</span>/row before COMMIT).</p>
+        </div>
+        <div class="card">
+          <div class="kicker">Batch Size Estimator (at measured rates)</div>
+          <div class="row-flex" style="margin:6px 0"><span class="mono small">Rows: <strong id="est-rows">1000</strong></span><input type="range" id="est-slider" min="10" max="10000" step="10" value="1000"></div>
+          <div id="est-out" class="mono small" style="color:var(--green)"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: LIVE KEY, ROW & CRC-32 ENCODER -->
+    <section class="slide" data-title="Encoder">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Slide 8 of 8 · Exact Codebase Algorithms Running Live</div>
+          <h2>Live Key, Row &amp; CRC-32 Inspector</h2>
+          <p class="lead">Runs NanoDB&apos;s exact <span class="mono">encodeInt</span>, <span class="mono">fnv1a</span>, <span class="mono">indexKey</span>, fixed-row encoding, and IEEE <span class="mono">CRC-32</span> over a live WAL frame header.</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="kicker">Inputs</div>
+          <div class="row-flex" style="margin-bottom:10px">
+            <label class="small muted">id (INT): <input type="number" id="enc-id" value="42" min="-2147483648" max="2147483647" style="width:140px"></label>
+            <label class="small muted">name (TEXT(16)): <input type="text" id="enc-name" value="Ada" maxlength="16" style="width:170px"></label>
+          </div>
+          <div class="row-flex" style="margin-bottom:12px">
+            <button class="btn" data-enc="-2147483648|foobar">INT_MIN / foobar</button>
+            <button class="btn" data-enc="0|a">0 / "a"</button>
+            <button class="btn" data-enc="2147483647|">INT_MAX / ""</button>
+          </div>
+          <div class="mono small" id="enc-keys" style="line-height:1.85"></div>
+        </div>
+        <div class="card">
+          <div class="kicker">Fixed Row Hex Dump — (id INT, name TEXT(16)) = 24 bytes</div>
+          <div class="hex-dump" id="enc-row-hex"></div>
+          <div class="kicker" style="margin-top:12px">WAL Frame Digest — BEGIN(txid=1) + COMMIT(txid=1)</div>
+          <div class="hex-dump" id="enc-wal-hex"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bottombar">
+    <div><kbd>&larr;</kbd> <kbd>&rarr;</kbd> switch slides · <kbd>Space</kbd> auto-tour · <kbd>F</kbd> fullscreen</div>
+    <div class="mono" id="slide-counter">1 / 8</div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const slides = [...document.querySelectorAll('.slide')];
+  const tabsEl = document.getElementById('tabs');
+  const progressBar = document.getElementById('progress-bar');
+  const counterEl = document.getElementById('slide-counter');
+  let cur = 0;
+  let tourTimer = null;
+
+  slides.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.className = 'tab' + (i === 0 ? ' active' : '');
+    b.textContent = `${i + 1}. ${s.dataset.title}`;
+    b.addEventListener('click', () => go(i));
+    tabsEl.appendChild(b);
+  });
+
+  function go(idx) {
+    cur = (idx + slides.length) % slides.length;
+    slides.forEach((s, i) => s.classList.toggle('active', i === cur));
+    [...tabsEl.children].forEach((t, i) => t.classList.toggle('active', i === cur));
+    progressBar.style.width = `${((cur + 1) / slides.length) * 100}%`;
+    counterEl.textContent = `${cur + 1} / ${slides.length}`;
+  }
+  document.getElementById('btn-prev').addEventListener('click', () => go(cur - 1));
+  document.getElementById('btn-next').addEventListener('click', () => go(cur + 1));
+  document.getElementById('btn-fs').addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+  const tourBtn = document.getElementById('btn-tour');
+  function toggleTour() {
+    if (tourTimer) { clearInterval(tourTimer); tourTimer = null; tourBtn.classList.remove('active'); }
+    else { tourTimer = setInterval(() => go(cur + 1), 6500); tourBtn.classList.add('active'); }
+  }
+  tourBtn.addEventListener('click', toggleTour);
+  document.addEventListener('keydown', (e) => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    if (e.key === 'ArrowRight') go(cur + 1);
+    else if (e.key === 'ArrowLeft') go(cur - 1);
+    else if (e.key === ' ') { e.preventDefault(); toggleTour(); }
+    else if (e.key === 'f' || e.key === 'F') document.getElementById('btn-fs').click();
+  });
+
+  // Ambient particle canvas
+  const cv = document.getElementById('bg-canvas');
+  const ctx = cv.getContext('2d');
+  let pts = [];
+  function resize() { cv.width = innerWidth; cv.height = innerHeight; }
+  resize();
+  window.addEventListener('resize', resize);
+  for (let i = 0; i < 42; i++) {
+    pts.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.5) * 0.35, r: 1 + Math.random() * 1.4 });
+  }
+  function tick() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = 'rgba(88,166,255,0.45)';
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      p.x = (p.x + p.vx + cv.width) % cv.width;
+      p.y = (p.y + p.vy + cv.height) % cv.height;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      for (let j = i + 1; j < pts.length; j++) {
+        const q = pts[j];
+        const d = Math.hypot(p.x - q.x, p.y - q.y);
+        if (d < 120) {
+          ctx.strokeStyle = `rgba(88,166,255,${0.09 * (1 - d / 120)})`;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  tick();
+
+  // Slide 1: KPI counter + pipeline animation
+  document.querySelectorAll('.kpi .val').forEach((el) => {
+    const target = Number(el.dataset.target);
+    const suffix = el.dataset.suffix || '';
+    const dur = 1100;
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = Math.round(target * eased).toLocaleString('en') + suffix;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  const pipeNodes = [...document.querySelectorAll('#hero-pipeline .pipe-node')];
+  const pipeStatus = document.getElementById('pipe-status');
+  const stageLabels = ['SQL Text', 'Lexer + LL(1) Parser', 'Typecheck & Binding', 'Query Planner', 'B+ Tree Descent', 'Pager Undo Frames', 'WAL Append + fsync'];
+  let pipeIdx = 0;
+  setInterval(() => {
+    pipeNodes.forEach((n, i) => n.classList.toggle('lit', i === pipeIdx));
+    pipeStatus.textContent = `Stage: ${stageLabels[pipeIdx]}`;
+    pipeIdx = (pipeIdx + 1) % pipeNodes.length;
+  }, 950);
+
+  // Slide 2: Interactive Architecture Explorer
+  const LAYERS = [
+    { id: 'index.ts', label: 'src/index.ts (CLI)', loc: '25 LOC', deps: ['repl', 'exec'], builtins: 'none', files: ['src/index.ts'], note: 'Opens [name].db (default nanodb.db), rejects flags or >1 arg (exit 2), detects TTY vs piped stdin, always closes DB in finally.' },
+    { id: 'repl', label: 'src/repl (REPL & Formatting)', loc: '139 LOC', deps: ['exec'], builtins: 'node:readline', files: ['repl.ts', 'meta.ts', 'table.ts'], note: 'Prompt shows nanodb*> during an open transaction. Supports .tables, .schema, .btree, .constants, .help, .exit. Escapes control chars in ASCII output.' },
+    { id: 'exec', label: 'src/exec (Execution Engine)', loc: '653 LOC', deps: ['sql', 'catalog', 'storage'], builtins: 'none', files: ['database.ts', 'executor.ts', 'planner.ts', 'typecheck.ts', 'condition.ts', 'row.ts'], note: 'Calls pager directly for BEGIN/COMMIT/ROLLBACK and Database wires pager + catalog together. Always re-evaluates full WHERE clause on candidate rows.' },
+    { id: 'sql', label: 'src/sql (Frontend & Printer)', loc: '519 LOC', deps: [], builtins: 'none', files: ['tokenizer.ts', 'parser.ts', 'ast.ts', 'printer.ts', 'errors.ts'], note: 'Pure layer (zero imports). 25 keywords, LL(1) recursive-descent parser, flat AND/OR chains, MAX_NESTING = 200, SqlError reports 1-based line/column.' },
+    { id: 'catalog', label: 'src/catalog (Metadata)', loc: '301 LOC', deps: ['btree', 'storage'], builtins: 'none', files: ['catalog.ts', 'codec.ts', 'handles.ts', 'schema.ts'], note: 'Stores tables & indexes as fixed 704-byte rows in a dedicated B+ tree rooted at page 0 offset 16. Cached in memory; reload() required after every rollback.' },
+    { id: 'btree', label: 'src/btree (B+ Trees & Keys)', loc: '462 LOC', deps: ['storage'], builtins: 'none', files: ['btree.ts', 'node.ts', 'keys.ts', 'inspect.ts'], note: 'Fixed uint64 BE keys with root pinned forever (pushDownRoot splits upward). Internal capacity 340, index leaf 510. Deletions never merge nodes.' },
+    { id: 'storage', label: 'src/storage (Pager)', loc: '274 LOC', deps: ['txn'], builtins: 'node:fs', files: ['pager.ts'], note: 'MINIDB01 magic, 4,096 B pages, unbounded Map page cache, dual UndoFrames (transaction + statement), checkpoint at >1000 WAL PAGE records.' },
+    { id: 'txn', label: 'src/txn (Write-Ahead Log)', loc: '159 LOC', deps: [], builtins: 'node:fs, node:zlib', files: ['wal.ts'], note: 'Append-only frame format: BEGIN (9B) + N*PAGE (4,109B) + COMMIT (13B w/ IEEE CRC-32). Stops at first torn/bad transaction. Truncates on append error.' },
+  ];
+  let selLayer = 'exec';
+  const archList = document.getElementById('arch-list');
+  const archDetail = document.getElementById('arch-detail');
+  function renderArch() {
+    const chosen = LAYERS.find((l) => l.id === selLayer);
+    const callers = LAYERS.filter((l) => l.deps.includes(selLayer)).map((l) => l.id);
+    archList.innerHTML = '';
+    LAYERS.forEach((l) => {
+      const btn = document.createElement('button');
+      let cls = 'layer-btn';
+      if (l.id === selLayer) cls += ' selected';
+      else if (chosen.deps.includes(l.id)) cls += ' dep';
+      else if (callers.includes(l.id)) cls += ' caller';
+      else cls += ' dim';
+      btn.className = cls;
+      btn.innerHTML = `<span class="mono" style="font-size:12.5px;font-weight:700">${l.label}</span><span class="badge">${l.loc}</span>`;
+      btn.addEventListener('click', () => { selLayer = l.id; renderArch(); });
+      archList.appendChild(btn);
+    });
+    archDetail.innerHTML = `
+      <div class="kicker">MODULE DETAILS</div>
+      <h3 style="margin-bottom:8px;font-size:18px">${chosen.label}</h3>
+      <p class="small muted" style="line-height:1.55;margin-bottom:12px">${chosen.note}</p>
+      <div class="small" style="margin-bottom:8px"><strong>Files:</strong> <span class="mono">${chosen.files.join(', ')}</span></div>
+      <div class="small" style="margin-bottom:8px"><strong>Node built-ins:</strong> <span class="mono">${chosen.builtins}</span></div>
+      <div class="small" style="margin-bottom:8px"><strong>Allowed imports:</strong> ${chosen.deps.length ? chosen.deps.map((d) => `<span class="badge green">${d}</span>`).join(' ') : '<span class="muted">none (pure / leaf)</span>'}</div>
+      <div class="small"><strong>Called by:</strong> ${callers.length ? callers.map((c) => `<span class="badge purple">${c}</span>`).join(' ') : '<span class="muted">entry point</span>'}</div>
+    `;
+  }
+  renderArch();
+
+  // Slide 3: Query Planner Simulator
+  let idxName = true, idxAge = false;
+  const planInput = document.getElementById('plan-input');
+  const planOut = document.getElementById('plan-output');
+  const planNote = document.getElementById('plan-note');
+  const planTerms = document.getElementById('plan-terms');
+  const MIRRORED = { '=': '=', '!=': '!=', '<': '>', '<=': '>=', '>': '<', '>=': '<=' };
+
+  function runPlannerSim() {
+    const raw = planInput.value.trim();
+    const parts = raw ? raw.split(/\s+AND\s+/i) : [];
+    const terms = [];
+    let hasOrOrNot = false;
+    const cols = { id: 'INT', name: 'TEXT', age: 'INT' };
+    for (const part of parts) {
+      const p = part.trim();
+      if (/\bOR\b/i.test(p) || /^\s*NOT\b/i.test(p) || p.startsWith('(')) { hasOrOrNot = true; continue; }
+      let m = p.match(/^([A-Za-z_]\w*)\s*(=|!=|<=|>=|<|>)\s*(-?\d+|'[^']*')$/);
+      if (m && cols[m[1].toLowerCase()]) {
+        terms.push({ col: m[1].toLowerCase(), op: m[2], val: m[3].startsWith("'") ? m[3].slice(1, -1) : Number(m[3]), rawVal: m[3] });
+        continue;
+      }
+      m = p.match(/^(-?\d+|'[^']*')\s*(=|!=|<=|>=|<|>)\s*([A-Za-z_]\w*)$/);
+      if (m && cols[m[3].toLowerCase()]) {
+        terms.push({ col: m[3].toLowerCase(), op: MIRRORED[m[2]], val: m[1].startsWith("'") ? m[1].slice(1, -1) : Number(m[1]), rawVal: m[1] });
+      }
+    }
+    const keyTerms = terms.filter((t) => t.col === 'id' && typeof t.val === 'number');
+    const point = keyTerms.find((t) => t.op === '=');
+    const activeIdx = {};
+    if (idxName) activeIdx.name = 'users_name';
+    if (idxAge) activeIdx.age = 'users_age';
+    let explain = 'FULL SCAN on users';
+    let why = 'No usable top-level PK point, secondary index equality, or PK range term was found.';
+    if (point) {
+      explain = `POINT LOOKUP on users (id = ${point.val})`;
+      why = 'Highest priority: exact primary-key equality uses a single B+ tree get(tableKey(pk)).';
+    } else {
+      const idxHit = terms.find((t) => t.op === '=' && activeIdx[t.col]);
+      if (idxHit) {
+        explain = `INDEX LOOKUP on users using ${activeIdx[idxHit.col]} (${idxHit.col} = ${idxHit.rawVal})`;
+        why = 'Second priority: top-level equality on an indexed column. Full WHERE is still re-checked on every candidate (hash-collision safety for TEXT).';
+      } else {
+        let lo = -Infinity, hi = Infinity;
+        for (const t of keyTerms) {
+          if (t.op === '>') lo = Math.max(lo, t.val + 1);
+          if (t.op === '>=') lo = Math.max(lo, t.val);
+          if (t.op === '<') hi = Math.min(hi, t.val - 1);
+          if (t.op === '<=') hi = Math.min(hi, t.val);
+        }
+        if (lo !== -Infinity || hi !== Infinity) {
+          const bs = [];
+          if (lo !== -Infinity) bs.push(`id >= ${lo}`);
+          if (hi !== Infinity) bs.push(`id <= ${hi}`);
+          explain = `RANGE SCAN on users (${bs.join(' AND ')})`;
+          why = 'Third priority: tightest inclusive bounds clamped to INT_MIN..INT_MAX in TableHandle.scan().';
+        }
+      }
+    }
+    planOut.textContent = explain;
+    planNote.textContent = why + (hasOrOrNot ? ' (OR / NOT / parenthesized clauses are skipped by requiredTerms() and filtered post-scan.)' : '');
+    planTerms.innerHTML = terms.length
+      ? terms.map((t) => `&bull; ${t.col} ${t.op} ${t.rawVal}`).join('<br>')
+      : '<span class="muted">none extracted</span>';
+  }
+  planInput.addEventListener('input', runPlannerSim);
+  document.getElementById('toggle-idx-name').addEventListener('click', (e) => { idxName = !idxName; e.target.textContent = `Index: name (${idxName ? 'ON' : 'OFF'})`; runPlannerSim(); });
+  document.getElementById('toggle-idx-age').addEventListener('click', (e) => { idxAge = !idxAge; e.target.textContent = `Index: age (${idxAge ? 'ON' : 'OFF'})`; runPlannerSim(); });
+  document.querySelectorAll('#plan-presets button').forEach((b) => b.addEventListener('click', () => { planInput.value = b.dataset.w; runPlannerSim(); }));
+  runPlannerSim();
+
+  // Slide 4: B+ Tree Capacity & Split Simulator
+  const slider = document.getElementById('row-v-slider');
+  function updateCap() {
+    const v = Number(slider.value);
+    const cell = 8 + v;
+    const cap = Math.floor((4096 - 10) / cell);
+    document.getElementById('row-v-label').textContent = `${v} B`;
+    document.getElementById('cap-leaf').textContent = String(cap);
+    document.getElementById('cap-cell').textContent = `${cell} B`;
+  }
+  slider.addEventListener('input', updateCap);
+  document.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => { slider.value = b.dataset.v; updateCap(); }));
+  updateCap();
+
+  const DEMO_CAP = 4;
+  let leaves = [[]], nextKey = 10;
+  function renderTree(msg) {
+    const rootEl = document.getElementById('bt-root');
+    const leavesEl = document.getElementById('bt-leaves');
+    if (leaves.length === 1) rootEl.innerHTML = `<span class="badge green">Root IS leaf page 1 (no internal node yet)</span>`;
+    else rootEl.innerHTML = `<span class="sep-box">internal root &middot; separators: ${leaves.slice(0, -1).map((l) => l[l.length - 1]).join(' | ')}</span>`;
+    leavesEl.innerHTML = leaves.map((l, i) => `
+      <div class="leaf-box">
+        <div class="hdr"><span>leaf p${i + 2}</span><span>${l.length}/${DEMO_CAP}</span></div>
+        <div class="keys">${l.length ? l.map((k) => `<span class="key-pill">${k}</span>`).join('') : '<span class="muted small">empty</span>'}</div>
+      </div>`).join('');
+    document.getElementById('bt-msg').textContent = msg;
+  }
+  function insertDemoKey(k) {
+    let idx = leaves.findIndex((l) => l.length === 0 || k <= l[l.length - 1]);
+    if (idx === -1) idx = leaves.length - 1;
+    const leaf = leaves[idx];
+    if (leaf.includes(k)) return renderTree(`Key ${k} already exists (insert returns false).`);
+    const merged = [...leaf, k].sort((a, b) => a - b);
+    if (merged.length <= DEMO_CAP) {
+      leaves[idx] = merged;
+      renderTree(`Inserted ${k} into leaf p${idx + 2} (${merged.length}/${DEMO_CAP}).`);
+    } else {
+      const keep = Math.ceil(merged.length / 2);
+      const left = merged.slice(0, keep);
+      const right = merged.slice(keep);
+      leaves.splice(idx, 1, left, right);
+      renderTree(`SPLIT! ${merged.length} cells -> left keeps ceil(${merged.length}/2)=${keep} [${left}], right gets [${right}]. Promoted upper bound ${left[left.length - 1]}.`);
+    }
+  }
+  document.getElementById('bt-insert-next').addEventListener('click', () => { insertDemoKey(nextKey); nextKey += 10; });
+  document.getElementById('bt-insert-rand').addEventListener('click', () => insertDemoKey(Math.floor(Math.random() * 199) + 1));
+  document.getElementById('bt-reset').addEventListener('click', () => { leaves = [[]]; nextKey = 10; renderTree('Reset to empty root leaf.'); });
+  renderTree('Click "+ Insert Next" to watch leaf splits trigger at 5th key (ceil(5/2) = 3 left, 2 right).');
+
+  // Slide 5: Transaction & Statement Rollback Simulator
+  let txState = { durable: ['id=1 (Ada)'], cache: ['id=1 (Ada)'], inTx: false, txSnap: null, stmtSnap: null, nextId: 2, logs: ['Database opened cleanly.'] };
+  function logTx(msg) { txState.logs.unshift(msg); txState.logs = txState.logs.slice(0, 14); }
+  function renderTx() {
+    document.getElementById('tx-prompt').textContent = `Prompt: ${txState.inTx ? 'nanodb*>' : 'nanodb>'}`;
+    document.getElementById('tx-durable').innerHTML = txState.durable.map((r) => `&bull; ${r}`).join('<br>') || '(empty)';
+    document.getElementById('tx-cache').innerHTML = txState.cache.map((r) => `&bull; ${r}`).join('<br>') || '(empty)';
+    document.getElementById('tx-frames').innerHTML =
+      `<div>tx frame: <span style="color:${txState.inTx ? 'var(--amber)' : 'var(--muted)'}">${txState.inTx ? `ACTIVE (${txState.txSnap.length} before-img)` : 'null'}</span></div>` +
+      `<div>stmt frame: <span style="color:${txState.stmtSnap ? 'var(--cyan)' : 'var(--muted)'}">${txState.stmtSnap ? `ACTIVE (${txState.stmtSnap.length} before-img)` : 'null'}</span></div>`;
+    document.getElementById('tx-log').innerHTML = txState.logs.map((l) => `<div>${l}</div>`).join('');
+  }
+  document.getElementById('tx-begin').addEventListener('click', () => {
+    if (txState.inTx) return logTx('Error: a transaction is already active'), renderTx();
+    txState.inTx = true; txState.txSnap = [...txState.cache];
+    logTx('BEGIN -> opened transaction UndoFrame.'); renderTx();
+  });
+  document.getElementById('tx-insert').addEventListener('click', () => {
+    const row = `id=${txState.nextId++} (row)`;
+    if (!txState.inTx) { txState.cache.push(row); txState.durable = [...txState.cache]; logTx(`Autocommit INSERT ${row} -> WAL append + fsync.`); }
+    else { txState.cache.push(row); logTx(`INSERT ${row} (in open tx, uncommitted).`); }
+    renderTx();
+  });
+  document.getElementById('tx-update').addEventListener('click', () => {
+    if (!txState.cache.length) return;
+    txState.cache[0] = txState.cache[0].includes('*') ? 'id=1 (Ada)' : 'id=1 (Ada*)';
+    if (!txState.inTx) { txState.durable = [...txState.cache]; logTx('Autocommit UPDATE id=1 -> WAL append + fsync.'); }
+    else logTx('UPDATE id=1 (before-image saved in UndoFrame).');
+    renderTx();
+  });
+  document.getElementById('tx-fail-stmt').addEventListener('click', () => {
+    if (!txState.inTx) { logTx('Autocommit stmt failed -> rollback() leaves durable state untouched.'); }
+    else {
+      const prev = [...txState.cache];
+      txState.cache.push('id=999 (PARTIAL)');
+      txState.cache = prev;
+      logTx('Statement failed inside BEGIN -> rollbackStatement() + catalog.reload(). TX STAYS OPEN!');
+    }
+    renderTx();
+  });
+  document.getElementById('tx-commit').addEventListener('click', () => {
+    if (!txState.inTx) return logTx('Error: no transaction is active'), renderTx();
+    txState.durable = [...txState.cache]; txState.inTx = false; txState.txSnap = null;
+    logTx('COMMIT -> sorted changed + new pages appended to WAL + fsyncSync().'); renderTx();
+  });
+  document.getElementById('tx-fail-commit').addEventListener('click', () => {
+    if (!txState.inTx) return logTx('Error: no transaction is active'), renderTx();
+    txState.cache = [...txState.txSnap]; txState.inTx = false; txState.txSnap = null;
+    logTx('COMMIT failed (disk full) -> executor calls rollback() + catalog.reload(). All tx work discarded.'); renderTx();
+  });
+  document.getElementById('tx-rollback').addEventListener('click', () => {
+    if (!txState.inTx) return logTx('Error: no transaction is active'), renderTx();
+    txState.cache = [...txState.txSnap]; txState.inTx = false; txState.txSnap = null;
+    logTx('ROLLBACK -> restored before-images, dropped allocated pages, catalog.reload().'); renderTx();
+  });
+  document.getElementById('tx-reset').addEventListener('click', () => {
+    txState = { durable: ['id=1 (Ada)'], cache: ['id=1 (Ada)'], inTx: false, txSnap: null, stmtSnap: null, nextId: 2, logs: ['Reset.'] };
+    renderTx();
+  });
+  renderTx();
+
+  // Slide 6: WAL Crash Recovery Simulator
+  function renderWal(mode) {
+    const txs = [
+      { id: 1, pages: 2, bad: mode === 'flip1' ? 'page' : null, trunc: false },
+      { id: 2, pages: 3, bad: mode === 'crc2' ? 'crc' : null, trunc: mode === 'trunc2' },
+      { id: 3, pages: 1, bad: null, trunc: false },
+    ];
+    let stopped = false;
+    const recovered = [];
+    const html = txs.map((t) => {
+      let status = 'ok', label = 'REPLAYED';
+      if (stopped) { status = 'lost'; label = 'HIDDEN (after error)'; }
+      else if (t.trunc) { status = 'bad'; label = 'TORN — STOPPED'; stopped = true; }
+      else if (t.bad) { status = 'bad'; label = t.bad === 'crc' ? 'BAD CRC-32 — STOPPED' : 'CORRUPT PAGE — STOPPED'; stopped = true; }
+      else { recovered.push(`TX ${t.id}`); }
+      const segs = [
+        `<span class="wal-seg">BEGIN 9B</span>`,
+        ...Array.from({ length: t.pages }, (_, i) => `<span class="wal-seg ${t.bad === 'page' && i === 0 ? 'corrupt' : ''} ${t.trunc && i === t.pages - 1 ? 'trunc' : ''}">PAGE ${i + 1}</span>`),
+        `<span class="wal-seg ${t.bad === 'crc' ? 'corrupt' : ''} ${t.trunc ? 'trunc' : ''}">COMMIT+CRC 13B</span>`,
+      ].join('');
+      return `<div class="wal-tx ${status}"><div class="row-flex" style="justify-content:space-between"><strong class="mono small">txid = ${t.id}</strong><span class="badge ${status === 'ok' ? 'green' : status === 'bad' ? 'red' : 'amber'}">${label}</span></div><div class="wal-bytes">${segs}</div></div>`;
+    }).join('');
+    document.getElementById('wal-strip').innerHTML = html;
+    const summary = mode === 'ckpt'
+      ? 'Crash mid-checkpoint: DB file was NOT yet truncated in WAL -> next open replays TX 1, TX 2, TX 3 idempotently and finishes checkpoint.'
+      : `parseWal() recovered [${recovered.join(', ') || 'none'}]. ${stopped ? 'Stopped at first damaged transaction (exact src/txn/wal.ts behavior).' : 'All 3 intact transactions replayed & checkpointed.'}`;
+    document.getElementById('wal-summary').textContent = summary;
+  }
+  document.getElementById('wal-clean').addEventListener('click', () => renderWal('clean'));
+  document.getElementById('wal-trunc-2').addEventListener('click', () => renderWal('trunc2'));
+  document.getElementById('wal-flip-1').addEventListener('click', () => renderWal('flip1'));
+  document.getElementById('wal-flip-2-crc').addEventListener('click', () => renderWal('crc2'));
+  document.getElementById('wal-ckpt').addEventListener('click', () => renderWal('ckpt'));
+  renderWal('clean');
+
+  // Slide 7: Benchmark Chart
+  const BENCH = [
+    { name: 'PK lookup (100k)', ms: 0.0019, rate: '522,787/s', color: 'var(--cyan)' },
+    { name: 'Batched insert (no commit)', ms: 0.0021, rate: '487,104/s', color: 'var(--green)' },
+    { name: 'TEXT indexed (100 hits)', ms: 0.0613, rate: '16,319/s', color: 'var(--blue)' },
+    { name: 'INT indexed (100 hits)', ms: 0.0636, rate: '15,714/s', color: 'var(--purple)' },
+    { name: 'Auto-commit insert (fsync)', ms: 3.8578, rate: '259/s', color: 'var(--amber)' },
+    { name: 'TEXT full scan (100k)', ms: 13.8733, rate: '72/s', color: 'var(--red)' },
+    { name: 'INT full scan (100k)', ms: 18.1594, rate: '55/s', color: 'var(--red)' },
+  ];
+  let logScale = true;
+  function renderBench() {
+    const maxVal = Math.max(...BENCH.map((b) => b.ms));
+    const minLog = Math.log10(0.001), maxLog = Math.log10(maxVal);
+    document.getElementById('bench-chart').innerHTML = BENCH.map((b) => {
+      const pct = logScale ? ((Math.log10(b.ms) - minLog) / (maxLog - minLog)) * 100 : (b.ms / maxVal) * 100;
+      return `<div class="bar-row"><div class="mono small">${b.name}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2, pct).toFixed(1)}%;background:${b.color}"></div></div><div class="mono small" style="text-align:right">${b.ms.toFixed(4)} ms · ${b.rate}</div></div>`;
+    }).join('');
+    document.getElementById('bench-log').classList.toggle('active', logScale);
+    document.getElementById('bench-lin').classList.toggle('active', !logScale);
+  }
+  document.getElementById('bench-log').addEventListener('click', () => { logScale = true; renderBench(); });
+  document.getElementById('bench-lin').addEventListener('click', () => { logScale = false; renderBench(); });
+  const estSlider = document.getElementById('est-slider');
+  function updateEst() {
+    const n = Number(estSlider.value);
+    document.getElementById('est-rows').textContent = n.toLocaleString('en');
+    const autoMs = n * 3.8578;
+    const batchMs = n * 0.0021 + 3.86;
+    document.getElementById('est-out').textContent = `Auto-commit: ${(autoMs / 1000).toFixed(2)} s | Batched (1 fsync): ${batchMs.toFixed(2)} ms (${Math.round(autoMs / batchMs)}x faster)`;
+  }
+  estSlider.addEventListener('input', updateEst);
+  renderBench(); updateEst();
+
+  // Slide 8: Live Key, Row & CRC-32 Encoder (exact NanoDB algorithms)
+  const CRC_TABLE = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    CRC_TABLE[i] = c >>> 0;
+  }
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function encodeInt(v) { return ((v >>> 0) ^ 0x80000000) >>> 0; }
+  function fnv1a(bytes) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 0x01000193);
+    return h >>> 0;
+  }
+  function toHex(bytes) { return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join(' '); }
+  const te = new TextEncoder();
+  function updateEnc() {
+    const rawId = Number(document.getElementById('enc-id').value) | 0;
+    const rawName = document.getElementById('enc-name').value;
+    const nameBytes = te.encode(rawName).subarray(0, 16);
+    const encPk = encodeInt(rawId);
+    const h = fnv1a(nameBytes);
+    const tKey = BigInt(encPk);
+    const iKey = (BigInt(h) << 32n) | BigInt(encPk);
+    document.getElementById('enc-keys').innerHTML =
+      `<div>encodeInt(${rawId}) = <span style="color:var(--blue)">0x${encPk.toString(16).padStart(8, '0')}</span></div>` +
+      `<div>tableKey(${rawId}) = <span style="color:var(--purple)">0x${tKey.toString(16).padStart(16, '0')}</span></div>` +
+      `<div>fnv1a("${rawName}") = <span style="color:var(--green)">0x${h.toString(16).padStart(8, '0')}</span></div>` +
+      `<div>indexKey(name, id) = <span style="color:var(--cyan)">0x${iKey.toString(16).padStart(16, '0')}</span></div>`;
+    const row = new Uint8Array(24);
+    const dv = new DataView(row.buffer);
+    dv.setInt32(0, rawId, false);
+    dv.setUint32(4, nameBytes.length, false);
+    row.set(nameBytes, 8);
+    document.getElementById('enc-row-hex').textContent =
+      `[00..03 INT BE]   ${toHex(row.subarray(0, 4))}\n` +
+      `[04..07 len BE]   ${toHex(row.subarray(4, 8))} (${nameBytes.length} B)\n` +
+      `[08..23 UTF-8]    ${toHex(row.subarray(8, 24))}`;
+    // BEGIN (9B: type=1, txid=1) + COMMIT header (9B: type=3, txid=1) + CRC32 (4B)
+    const wal = new Uint8Array(22);
+    const wv = new DataView(wal.buffer);
+    wv.setUint8(0, 1); wv.setBigUint64(1, 1n, false);
+    wv.setUint8(9, 3); wv.setBigUint64(10, 1n, false);
+    const sum = crc32(wal.subarray(0, 18));
+    wv.setUint32(18, sum, false);
+    document.getElementById('enc-wal-hex').textContent =
+      `BEGIN(9B):  ${toHex(wal.subarray(0, 9))}\n` +
+      `COMMIT(9B): ${toHex(wal.subarray(9, 18))}\n` +
+      `CRC-32(4B): ${toHex(wal.subarray(18, 22))} (0x${sum.toString(16).padStart(8, '0')})`;
+  }
+  document.getElementById('enc-id').addEventListener('input', updateEnc);
+  document.getElementById('enc-name').addEventListener('input', updateEnc);
+  document.querySelectorAll('[data-enc]').forEach((b) => b.addEventListener('click', () => {
+    const [id, name] = b.dataset.enc.split('|');
+    document.getElementById('enc-id').value = id;
+    document.getElementById('enc-name').value = name;
+    updateEnc();
+  }));
+  updateEnc();
+})();
+</script>
+</body>
+</html>

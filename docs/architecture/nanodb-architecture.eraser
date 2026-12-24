@@ -1,0 +1,109 @@
+// NanoDB — Layered System Architecture (Eraser.io Architecture Diagram DSL)
+// Import into https://app.eraser.io (Diagram as Code -> Cloud Architecture)
+// Enforced by test/architecture.test.ts | Built-ins allowed: node:fs, node:readline, node:zlib
+
+title NanoDB Layered Architecture (v1.0.0 · MINIDB01)
+
+CLI Entry [icon: terminal, color: blue] {
+  index_ts [label: "src/index.ts\nCLI arg parsing & TTY detect"]
+}
+
+REPL Layer [icon: message-square, color: teal] {
+  repl_ts [label: "repl.ts\nnanodb> / nanodb*> loop"]
+  meta_ts [label: "meta.ts\n.tables .schema .btree .constants"]
+  table_ts [label: "table.ts\nASCII table & ctrl escaping"]
+}
+
+Execution Layer [icon: cpu, color: blue] {
+  database_ts [label: "database.ts\nPublic Database facade"]
+  typecheck_ts [label: "typecheck.ts\nBind & validate SQL"]
+  planner_ts [label: "planner.ts\npoint / index / range / full"]
+  executor_ts [label: "executor.ts\nAtomic statement & tx control"]
+  condition_ts [label: "condition.ts\nUTF-8 byte compare & eval"]
+  row_ts [label: "row.ts\nFixed INT(4B) + TEXT(4+n B)"]
+}
+
+SQL Layer [icon: code, color: purple] {
+  tokenizer_ts [label: "tokenizer.ts\n25 keywords · line/col"]
+  parser_ts [label: "parser.ts\nLL(1) · max nest 200"]
+  ast_ts [label: "ast.ts\nFlat AND/OR AST"]
+  printer_ts [label: "printer.ts\nAST -> SQL round-trip"]
+  errors_ts [label: "errors.ts\nSqlError(line, col)"]
+}
+
+Catalog Layer [icon: book-open, color: yellow] {
+  catalog_ts [label: "catalog.ts\nCached B+ tree catalog"]
+  codec_ts [label: "codec.ts\nFixed 704 B rows"]
+  handles_ts [label: "handles.ts\nTableHandle / IndexHandle"]
+  schema_ts [label: "schema.ts\nLimits & size helpers"]
+}
+
+BTree Layer [icon: git-branch, color: green] {
+  btree_ts [label: "btree.ts\nGet/Insert/Update/Delete/Scan"]
+  node_ts [label: "node.ts\n10 B header · 340 internal"]
+  keys_ts [label: "keys.ts\nSign-flip INT · FNV-1a TEXT"]
+  inspect_ts [label: "inspect.ts\ndumpTree / checkTree"]
+}
+
+Storage Layer [icon: hard-drive, color: teal] {
+  pager_ts [label: "pager.ts\nPage cache · Undo frames\nCheckpoint (>1000 pages)"]
+}
+
+Transaction Layer [icon: shield, color: red] {
+  wal_ts [label: "wal.ts\nBEGIN(9B) · PAGE(4109B)\nCOMMIT(13B, IEEE CRC-32)"]
+}
+
+Filesystem [icon: database, color: gray] {
+  db_file [label: "<name>.db\nMINIDB01 · 4096 B pages"]
+  wal_file [label: "<name>.db-wal\nAppend-only durable log"]
+}
+
+// Allowed top-down imports (enforced by test/architecture.test.ts)
+index_ts > repl_ts
+index_ts > database_ts
+
+repl_ts > meta_ts
+repl_ts > table_ts
+repl_ts > database_ts
+meta_ts > database_ts
+
+database_ts > parser_ts
+database_ts > printer_ts
+database_ts > catalog_ts
+database_ts > executor_ts
+database_ts > pager_ts: wires layers
+
+executor_ts > typecheck_ts
+executor_ts > planner_ts
+executor_ts > condition_ts
+executor_ts > row_ts
+executor_ts > catalog_ts
+executor_ts > pager_ts: begin / commit / rollback
+
+typecheck_ts > catalog_ts
+typecheck_ts > errors_ts
+planner_ts > handles_ts
+planner_ts > printer_ts
+
+parser_ts > tokenizer_ts
+parser_ts > ast_ts
+parser_ts > errors_ts
+printer_ts > ast_ts
+
+catalog_ts > codec_ts
+catalog_ts > handles_ts
+catalog_ts > schema_ts
+catalog_ts > btree_ts
+catalog_ts > pager_ts: page 0 catalogRoot
+
+handles_ts > btree_ts
+handles_ts > keys_ts
+handles_ts > inspect_ts
+
+btree_ts > node_ts
+btree_ts > pager_ts: readable / writable / allocate
+node_ts > pager_ts: PAGE_SIZE
+
+pager_ts > wal_ts: append / recover / truncate
+pager_ts > db_file: readSync / writeSync / fsyncSync
+wal_ts > wal_file: writeFully / fsyncSync / ftruncateSync
